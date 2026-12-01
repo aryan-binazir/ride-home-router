@@ -107,7 +107,7 @@ func encryptRoster(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return 1
 	}
-	key := strings.TrimSpace(os.Getenv("DATA_ENCRYPTION_KEY"))
+	key := os.Getenv("DATA_ENCRYPTION_KEY")
 	if key == "" {
 		_, _ = fmt.Fprintln(stderr, "encrypt-roster: DATA_ENCRYPTION_KEY is required")
 		return 1
@@ -119,7 +119,7 @@ func encryptRoster(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer func() { _ = store.Close() }()
-	if err := store.ConfigureDataEncryption(key, strings.TrimSpace(os.Getenv("DATA_ENCRYPTION_PREVIOUS_KEY"))); err != nil {
+	if err := store.ConfigureDataEncryption(key, os.Getenv("DATA_ENCRYPTION_PREVIOUS_KEY")); err != nil {
 		_, _ = fmt.Fprintf(stderr, "encrypt-roster: %v\n", err)
 		return 1
 	}

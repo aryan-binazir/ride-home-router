@@ -3,6 +3,8 @@ package postgres_test
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -187,6 +189,83 @@ func TestEncryptRosterSealsMissingAndStaleRows(t *testing.T) {
 	}
 	if again, err := store.EncryptRoster(ctx); err != nil || again.Sealed != 0 || again.Current != 4 {
 		t.Fatalf("second EncryptRoster() = %+v, %v; want nothing left to seal", again, err)
+	}
+}
+
+func TestEncryptRosterResealsRowsThatStillNeedTheRetiringKey(t *testing.T) {
+	store, conn, url := openRosterEncryptionStore(t)
+	ctx := t.Context()
+	rider, err := store.Participants().CreateWithLabels(ctx, &models.Participant{Name: "Rider", Address: "1 Home Road", Lat: 1, Lng: 2}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newKey := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("n", 32)))
+	rotating := postgrestest.OpenURL(t, url)
+	if err := rotating.ConfigureDataEncryption(newKey, rosterDataKey); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := rotating.EncryptRoster(ctx); err != nil || result.Sealed != 1 {
+		t.Fatalf("EncryptRoster() during rotation = %+v, %v; want the old-key row re-sealed", result, err)
+	}
+	var envelope string
+	if err := conn.QueryRow(ctx, `SELECT private_enc FROM participants WHERE id = $1`, rider.ID).Scan(&envelope); err != nil {
+		t.Fatal(err)
+	}
+	newOnly, _ := credentials.New(newKey, "")
+	if _, err := newOnly.Open(envelope, "participant_private"); err != nil {
+		t.Fatalf("row still needs the retiring key after the backfill: %v", err)
+	}
+}
+
+func TestEncryptRosterCrossesBatchesAndCoexistsWithImports(t *testing.T) {
+	store, conn, _ := openRosterEncryptionStore(t)
+	ctx := t.Context()
+	if _, err := conn.Exec(ctx, `INSERT INTO participants(id, name, address, lat, lng) SELECT i, 'Rider ' || i, i || ' Batch Road', 1, 2 FROM generate_series(-1, 450) AS i`); err != nil {
+		t.Fatal(err)
+	}
+	// An import updating rows in descending ID order used to deadlock with the backfill's ascending row locks.
+	batch := make([]*models.Participant, 0, 450)
+	for i := 450; i >= 1; i-- {
+		batch = append(batch, &models.Participant{Name: fmt.Sprintf("Rider %d", i), Address: fmt.Sprintf("%d Batch Road", i), AddressName: "Imported"})
+	}
+	importDone := make(chan error, 1)
+	go func() {
+		_, err := store.Participants().UpsertBatch(ctx, batch)
+		importDone <- err
+	}()
+	result, err := store.EncryptRoster(ctx)
+	if err != nil {
+		t.Fatalf("EncryptRoster() alongside an import: %v", err)
+	}
+	if err := <-importDone; err != nil {
+		t.Fatalf("import alongside the backfill: %v", err)
+	}
+	if result.Sealed+result.Current != 452 {
+		t.Fatalf("EncryptRoster() = %+v, want all 452 rows visited across batches, including IDs 0 and -1", result)
+	}
+	var unsealed int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM participants WHERE private_enc IS NULL`).Scan(&unsealed); err != nil || unsealed != 0 {
+		t.Fatalf("rows left unsealed = %d, %v", unsealed, err)
+	}
+}
+
+func TestRosterWriteRollsBackWhenSealingFails(t *testing.T) {
+	store, conn, _ := openRosterEncryptionStore(t)
+	ctx := t.Context()
+	rider, err := store.Participants().CreateWithLabels(ctx, &models.Participant{Name: "Rider", Address: "1 Home Road", Lat: 1, Lng: 2}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// JSON cannot carry NaN, so sealing fails after the plaintext update inside the same transaction.
+	if err := store.Participants().UpdateCoordinates(ctx, rider.ID, "1 Home Road", models.Coordinates{Lat: math.NaN(), Lng: 3}, time.Now()); err == nil {
+		t.Fatal("unsealable coordinates were stored")
+	}
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"1 Home Road","address_name":"","matched_address":"","lat":1,"lng":2}`; got != want {
+		t.Fatalf("sealed rider after failed write = %s, want %s", got, want)
+	}
+	read, err := store.Participants().GetByID(ctx, rider.ID)
+	if err != nil || read.Lat != 1 || read.Lng != 2 {
+		t.Fatalf("plaintext after failed write = %#v, %v; want the write rolled back", read, err)
 	}
 }
 

@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/aryan-binazir/ride-home-router/internal/credentials"
 )
 
-// rosterPrivate is the home location sealed into private_enc. The plaintext columns stay authoritative until
-// every replica writes the sealed copy, so reads never open it yet.
+// rosterPrivate is the home location sealed into private_enc. This release still reads the plaintext columns:
+// the sealed copy becomes authoritative only after every replica writes it and the backfill has reconciled it.
 type rosterPrivate struct {
 	Address        string  `json:"address"`
 	AddressName    string  `json:"address_name"`
@@ -51,21 +52,29 @@ func (s *Store) ConfigureDataEncryption(encodedKey, previousKey string) error {
 		if previousKey != "" {
 			return errors.New("previous data encryption key requires a data encryption key")
 		}
-		s.dataCipher = nil
+		s.dataCipher, s.dataPrimaryCipher = nil, nil
 		return nil
 	}
 	c, err := credentials.New(encodedKey, previousKey)
 	if err != nil {
 		return errors.New("data encryption keys must be base64-encoded 32-byte keys")
 	}
-	s.dataCipher = c
+	primary, err := credentials.New(encodedKey, "")
+	if err != nil {
+		return err
+	}
+	s.dataCipher, s.dataPrimaryCipher = c, primary
 	return nil
 }
 
 // syncRosterPrivate re-seals a row from the plaintext it was just written with. Without a key it clears the
-// sealed copy instead, so a replica that cannot seal never leaves a stale one behind.
-func syncRosterPrivate(ctx context.Context, tx *sql.Tx, cipher *credentials.Cipher, table rosterPrivateTable, id int64) error {
+// sealed copy instead, so a replica that cannot seal never leaves a stale one behind; a row it has just
+// inserted has none to clear.
+func syncRosterPrivate(ctx context.Context, tx *sql.Tx, cipher *credentials.Cipher, table rosterPrivateTable, id int64, inserted bool) error {
 	if cipher == nil {
+		if inserted {
+			return nil
+		}
 		if _, err := tx.ExecContext(ctx, table.clear, id); err != nil {
 			return fmt.Errorf("failed to clear sealed %s data: %w", table.name, err)
 		}
@@ -78,7 +87,7 @@ func syncRosterPrivate(ctx context.Context, tx *sql.Tx, cipher *credentials.Ciph
 	}
 	envelope, err := sealRosterPrivate(cipher, table.purpose, private)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s %d: %w", table.name, id, err)
 	}
 	if _, err := tx.ExecContext(ctx, table.store, envelope, id); err != nil {
 		return fmt.Errorf("failed to store sealed %s data: %w", table.name, err)
@@ -109,7 +118,7 @@ func (s *Store) EncryptRoster(ctx context.Context) (EncryptRosterResult, error) 
 		return result, errors.New("data encryption key is not configured")
 	}
 	for _, table := range []rosterPrivateTable{participantPrivate, driverPrivate} {
-		for after := int64(0); ; {
+		for after := int64(math.MinInt64); ; {
 			last, done, err := s.encryptRosterBatch(ctx, table, after, &result)
 			if err != nil {
 				return result, err
@@ -136,6 +145,11 @@ func (s *Store) encryptRosterBatch(ctx context.Context, table rosterPrivateTable
 		return 0, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Roster writers lock rows in their own order; taking their table lock first keeps the ascending row locks
+	// below from deadlocking with an import.
+	if err := serializeRosterWrites(ctx, tx, table.name); err != nil {
+		return 0, false, err
+	}
 	stale, count, last, err := s.staleRosterRows(ctx, tx, table, after)
 	if err != nil {
 		return 0, false, err
@@ -143,7 +157,7 @@ func (s *Store) encryptRosterBatch(ctx context.Context, table rosterPrivateTable
 	for _, row := range stale {
 		envelope, err := sealRosterPrivate(s.dataCipher, table.purpose, row.private)
 		if err != nil {
-			return 0, false, err
+			return 0, false, fmt.Errorf("%s %d: %w", table.name, row.id, err)
 		}
 		if _, err := tx.ExecContext(ctx, table.store, envelope, row.id); err != nil {
 			return 0, false, fmt.Errorf("failed to store sealed %s data: %w", table.name, err)
@@ -179,7 +193,7 @@ func (s *Store) staleRosterRows(ctx context.Context, tx *sql.Tx, table rosterPri
 }
 
 func (s *Store) sealedCopyMatches(envelope, purpose string, want rosterPrivate) bool {
-	plaintext, err := s.dataCipher.Open(envelope, purpose)
+	plaintext, err := s.dataPrimaryCipher.Open(envelope, purpose)
 	if err != nil {
 		return false
 	}

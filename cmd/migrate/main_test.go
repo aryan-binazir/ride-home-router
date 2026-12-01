@@ -130,6 +130,7 @@ func TestRunEncryptRosterSealsExistingRows(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 
 	t.Setenv("DATA_ENCRYPTION_KEY", "")
+	t.Setenv("DATA_ENCRYPTION_PREVIOUS_KEY", "")
 	if code := run([]string{"encrypt-roster"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "DATA_ENCRYPTION_KEY is required") {
 		t.Fatalf("run(encrypt-roster) without a key: code = %d stderr = %q", code, stderr.String())
 	}

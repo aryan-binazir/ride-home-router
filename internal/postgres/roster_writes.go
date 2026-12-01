@@ -27,7 +27,7 @@ type rosterWriteCore[T any] struct {
 	updateRow    func(context.Context, *sql.Tx, *T, time.Time) (sql.Result, error)
 	importUpdate func(context.Context, *sql.Tx, int64, *T, time.Time) (sql.Result, error)
 	// seal refreshes the row's sealed home location after its plaintext changed.
-	seal   func(context.Context, *sql.Tx, int64) error
+	seal   func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error
 	fields func(*T) rosterFields
 }
 
@@ -79,7 +79,7 @@ func (w rosterWriteCore[T]) upsertBatchTx(ctx context.Context, tx *sql.Tx, entit
 			if n, err := updated.RowsAffected(); err != nil {
 				return database.BatchUpsertResult{}, fmt.Errorf("failed to update %s in batch: %w", w.noun, err)
 			} else if n > 0 {
-				if err := w.seal(ctx, tx, id); err != nil {
+				if err := w.seal(ctx, tx, id, false); err != nil {
 					return database.BatchUpsertResult{}, err
 				}
 				written = append(written, writtenRow{entity: entity, id: id, at: now})
@@ -91,7 +91,7 @@ func (w rosterWriteCore[T]) upsertBatchTx(ctx context.Context, tx *sql.Tx, entit
 		if err != nil {
 			return database.BatchUpsertResult{}, fmt.Errorf("failed to create %s in batch: %w", w.noun, err)
 		}
-		if err := w.seal(ctx, tx, id); err != nil {
+		if err := w.seal(ctx, tx, id, true); err != nil {
 			return database.BatchUpsertResult{}, err
 		}
 		if key != "" {
@@ -142,7 +142,7 @@ func (w rosterWriteCore[T]) createWithLabels(ctx context.Context, entity *T, lab
 		return nil, fmt.Errorf("failed to create %s: %w", w.noun, err)
 	}
 	*fields.id = id
-	if err := w.seal(ctx, tx, id); err != nil {
+	if err := w.seal(ctx, tx, id, true); err != nil {
 		return nil, err
 	}
 	if err := insertLabelMemberships(ctx, tx, w.labels, id, labelIDs); err != nil {
@@ -174,7 +174,7 @@ func (w rosterWriteCore[T]) updateWithLabels(ctx context.Context, entity *T, lab
 	if err := rowsAffectedOrNotFound(result); err != nil {
 		return nil, err
 	}
-	if err := w.seal(ctx, tx, *fields.id); err != nil {
+	if err := w.seal(ctx, tx, *fields.id, false); err != nil {
 		return nil, err
 	}
 	if replaceLabels {

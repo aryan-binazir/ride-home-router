@@ -97,8 +97,8 @@ func (r *participantRepository) writes() rosterWriteCore[models.Participant] {
 		db:    r.db,
 		noun:  "participant",
 		table: "participants",
-		seal: func(ctx context.Context, tx *sql.Tx, id int64) error {
-			return syncRosterPrivate(ctx, tx, r.cipher, participantPrivate, id)
+		seal: func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error {
+			return syncRosterPrivate(ctx, tx, r.cipher, participantPrivate, id, inserted)
 		},
 		labels: participantLabels,
 		key: func(p *models.Participant) string {
@@ -181,7 +181,7 @@ func (r *participantRepository) UpdateCoordinates(ctx context.Context, id int64,
 	if err := rowsAffectedOrNotFound(result); err != nil {
 		return err
 	}
-	if err := syncRosterPrivate(ctx, tx, r.cipher, participantPrivate, id); err != nil {
+	if err := syncRosterPrivate(ctx, tx, r.cipher, participantPrivate, id, false); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

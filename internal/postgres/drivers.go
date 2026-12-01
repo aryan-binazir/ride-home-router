@@ -97,8 +97,8 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 		db:    r.db,
 		noun:  "driver",
 		table: "drivers",
-		seal: func(ctx context.Context, tx *sql.Tx, id int64) error {
-			return syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id)
+		seal: func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error {
+			return syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, inserted)
 		},
 		labels: driverLabels,
 		key: func(d *models.Driver) string {
@@ -189,7 +189,7 @@ func (r *driverRepository) UpdateCoordinates(ctx context.Context, id int64, addr
 	if err := rowsAffectedOrNotFound(result); err != nil {
 		return err
 	}
-	if err := syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id); err != nil {
+	if err := syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, false); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

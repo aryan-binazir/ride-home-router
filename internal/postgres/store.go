@@ -29,6 +29,8 @@ type Store struct {
 	db               *sql.DB
 	credentialCipher *credentials.Cipher
 	dataCipher       *credentials.Cipher
+	// dataPrimaryCipher opens only what the current data key sealed, so the backfill can find rows a rotation has not reached.
+	dataPrimaryCipher *credentials.Cipher
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {
