@@ -121,3 +121,10 @@ func TestRecoveryClearsStaleResponseHeaders(t *testing.T) {
 		t.Fatalf("stale headers %v", w.Header())
 	}
 }
+
+func TestMalformedPreviousEncryptionKeyPreventsStartup(t *testing.T) {
+	_, err := New(t.Context(), Config{CredentialEncryptionKey: postgrestest.EncryptionKey, CredentialEncryptionPreviousKey: "not-a-key", DatabaseURL: postgrestest.DatabaseURL(t)})
+	if err == nil || !strings.HasPrefix(err.Error(), "credential encryption: ") || strings.Contains(err.Error(), "not-a-key") {
+		t.Fatalf("startup with a malformed previous key: %v", err)
+	}
+}

@@ -41,9 +41,9 @@ func TestRouteFeedbackCreateIsIdempotentAndCascadesWithEvent(t *testing.T) {
 		EventID: event.ID, SessionID: "session-1", SMEEmail: "sme@example.com", SchemaVersion: routefeedback.SchemaVersion,
 		Mode: models.RouteModeDropoff,
 		Input: routefeedback.Input{
-			Activity:     routefeedback.Activity{ID: 100, Lat: 35, Lng: -78},
-			Drivers:      []routefeedback.Driver{{ID: 1, Address: "1 Road", Lat: 35.1, Lng: -78.1, Capacity: 4}},
-			Participants: []routefeedback.Participant{{ID: 10, Address: "10 Road", Lat: 35.2, Lng: -78.2}},
+			Activity:     routefeedback.Activity{ID: 100},
+			Drivers:      []routefeedback.Driver{{ID: 1, Capacity: 4}},
+			Participants: []routefeedback.Participant{{ID: 10}},
 		},
 		Proposed:     []routefeedback.Route{{DriverID: 1, ParticipantIDs: []int64{10}, TotalDistanceMeters: 1000}},
 		Final:        []routefeedback.Route{{DriverID: 1, ParticipantIDs: []int64{10}, TotalDistanceMeters: 1000}},

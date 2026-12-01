@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/aryan-binazir/ride-home-router/internal/access/accesstest"
+	"github.com/aryan-binazir/ride-home-router/internal/logtest"
 	"github.com/aryan-binazir/ride-home-router/internal/postgres/postgrestest"
 )
 
@@ -49,7 +51,12 @@ func TestAccessSettingsCookieManagement(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `id="access-slot"`) {
 		t.Fatalf("admin settings %d %s", w.Code, w.Body.String())
 	}
+	audit := &bytes.Buffer{}
+	logtest.Capture(t, audit)
 	w = request("POST", "/api/v1/access", admin, "email=MEMBER%40example.test", true)
+	if logged := audit.String(); !strings.Contains(logged, `msg="Access change"`) || !strings.Contains(logged, "email=m***@example.test") || strings.Contains(logged, "member@example.test") {
+		t.Fatalf("access change log should carry a masked email: %s", logged)
+	}
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "member@example.test") || !strings.Contains(w.Body.String(), `hx-delete="/api/v1/access"`) {
 		t.Fatalf("approve HTMX %d %s", w.Code, w.Body.String())
 	}

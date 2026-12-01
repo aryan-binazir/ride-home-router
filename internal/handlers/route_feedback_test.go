@@ -77,7 +77,7 @@ func TestHandleCreateEvent_CapturesEditedSMERouteFeedback(t *testing.T) {
 		t.Fatalf("edited proposed and final JSON are equal: %s", proposedJSON)
 	}
 	for label, payload := range map[string][]byte{"input": inputJSON, "proposed": proposedJSON, "final": finalJSON} {
-		for _, forbidden := range []string{`"name":`, `"address_name":`, `"created_at":`, `"updated_at":`} {
+		for _, forbidden := range []string{`"name":`, `"address":`, `"address_name":`, `"lat":`, `"lng":`, `"created_at":`, `"updated_at":`} {
 			if bytes.Contains(payload, []byte(forbidden)) {
 				t.Fatalf("%s contains forbidden key %s: %s", label, forbidden, payload)
 			}

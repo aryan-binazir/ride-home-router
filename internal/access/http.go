@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/aryan-binazir/ride-home-router/web"
 )
@@ -152,7 +154,7 @@ func (a *Access) manage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p, _ := r.Context().Value(principalKey{}).(principal)
-		slog.Info("Access change", "component", "auth", "actor", p.UserID, "method", r.Method, "email", email)
+		slog.Info("Access change", "component", "auth", "actor", p.UserID, "method", r.Method, "email", maskEmail(email))
 	default:
 		w.Header().Set("Allow", "GET, POST, DELETE")
 		reject("Method Not Allowed", http.StatusMethodNotAllowed)
@@ -187,4 +189,14 @@ func nonAdminEmails(emails []string, admins map[string]bool) []string {
 		}
 	}
 	return visible
+}
+
+// maskEmail keeps enough of an address to follow an access change in the logs without storing the address there.
+func maskEmail(email string) string {
+	at := strings.LastIndexByte(email, '@')
+	if at < 1 {
+		return "***"
+	}
+	_, size := utf8.DecodeRuneInString(email)
+	return email[:size] + "***" + email[at:]
 }

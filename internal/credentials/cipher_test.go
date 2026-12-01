@@ -50,3 +50,35 @@ func TestCipherRequiresStrongKey(t *testing.T) {
 		t.Fatal("plaintext read fallback")
 	}
 }
+
+func TestCipherOpensWithPreviousKeyDuringRotation(t *testing.T) {
+	oldKey := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))
+	newKey := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
+	old, err := New(oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := old.Seal("provider-secret", "google_maps_api_key")
+
+	rotated, err := New(newKey, oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rotated.Open(stored, "google_maps_api_key"); err != nil || got != "provider-secret" {
+		t.Fatalf("previous key did not open the stored credential: %v", err)
+	}
+	if _, err = rotated.Open(stored, "another_credential"); err == nil {
+		t.Fatal("previous key ignored the purpose")
+	}
+	resaved, _ := rotated.Seal("provider-secret", "google_maps_api_key")
+	if _, err = old.Open(resaved, "google_maps_api_key"); err == nil {
+		t.Fatal("new credential was sealed with the previous key")
+	}
+	primaryOnly, _ := New(newKey)
+	if got, err := primaryOnly.Open(resaved, "google_maps_api_key"); err != nil || got != "provider-secret" {
+		t.Fatalf("re-saved credential needs the previous key: %v", err)
+	}
+	if _, err = New(newKey, "not-base64"); err == nil {
+		t.Fatal("invalid previous key accepted")
+	}
+}

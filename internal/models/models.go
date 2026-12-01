@@ -220,25 +220,17 @@ type RouteFeedbackInput struct {
 }
 
 type RouteFeedbackActivity struct {
-	ID  int64   `json:"id"`
-	Lat float64 `json:"lat"`
-	Lng float64 `json:"lng"`
+	ID int64 `json:"id"`
 }
 
 type RouteFeedbackDriver struct {
-	ID           int64   `json:"id"`
-	Address      string  `json:"address"`
-	Lat          float64 `json:"lat"`
-	Lng          float64 `json:"lng"`
-	Capacity     int     `json:"capacity"`
-	OrgVehicleID *int64  `json:"org_vehicle_id,omitempty"`
+	ID           int64  `json:"id"`
+	Capacity     int    `json:"capacity"`
+	OrgVehicleID *int64 `json:"org_vehicle_id,omitempty"`
 }
 
 type RouteFeedbackParticipant struct {
-	ID      int64   `json:"id"`
-	Address string  `json:"address"`
-	Lat     float64 `json:"lat"`
-	Lng     float64 `json:"lng"`
+	ID int64 `json:"id"`
 }
 
 type RouteFeedbackRoute struct {

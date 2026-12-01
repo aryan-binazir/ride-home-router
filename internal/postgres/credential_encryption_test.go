@@ -78,6 +78,12 @@ func TestCredentialEncryptionStorageAndRecovery(t *testing.T) {
 	if _, err = replica.Settings().GoogleMapsKey(t.Context()); err == nil {
 		t.Fatal("wrong key decrypted credential")
 	}
+	if err = replica.ConfigureCredentialEncryption(wrong, postgrestest.EncryptionKey); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = replica.Settings().GoogleMapsKey(t.Context()); err != nil || got != secret {
+		t.Fatal("rotated replica could not read the credential saved under the previous key")
+	}
 	if err = replica.Settings().SetGoogleMapsKey(t.Context(), "replacement-secret"); err != nil {
 		t.Fatal(err)
 	}
