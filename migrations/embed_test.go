@@ -695,44 +695,61 @@ func TestFeedbackAddressScrubRemovesAddressesFromExistingRows(t *testing.T) {
 	if err := db.QueryRowContext(ctx, `INSERT INTO events(event_date, mode) VALUES (now(), 'dropoff') RETURNING id`).Scan(&eventID); err != nil {
 		t.Fatal(err)
 	}
-	insert := `INSERT INTO route_feedback(event_id, session_id, sme_email, schema_version, mode, input, proposed, final) VALUES ($1, $2, 'sme@example.test', $3, 'dropoff', $4, '[]', '[]')`
-	for session, row := range map[string]struct {
-		version int
-		input   string
+	const untouched = `[{"driver_id":1,"participant_ids":[10],"total_distance_meters":1200}]`
+	insert := `INSERT INTO route_feedback(event_id, session_id, sme_email, schema_version, mode, input, proposed, final, changes, reviewer_note)
+		VALUES ($1, $2, 'sme@example.test', $3, 'dropoff', $4, $5, $5, '[{"kind":"participant_moved","participant_id":10}]', 'Rider asked for this driver')`
+	rows := map[string]struct {
+		version     int
+		input, want string
 	}{
-		"legacy":  {1, `{"activity":{"id":100,"lat":0,"lng":0},"drivers":[{"id":2,"address":"2 Driver Road","lat":0,"lng":0,"capacity":4,"org_vehicle_id":50},{"id":1,"address":"1 Driver Road","lat":0,"lng":0,"capacity":8}],"participants":[{"id":11,"address":"11 Rider Road","lat":0,"lng":0},{"id":10,"address":"10 Rider Road","lat":0,"lng":0}]}`},
-		"empty":   {1, `{"activity":{"id":0,"lat":0,"lng":0},"drivers":[],"participants":[]}`},
-		"current": {2, `{"activity":{"id":100},"drivers":[{"id":1,"capacity":8}],"participants":[{"id":10}]}`},
-	} {
-		if _, err := db.ExecContext(ctx, insert, eventID, session, row.version, row.input); err != nil {
+		"legacy": {
+			1,
+			`{"activity":{"id":100,"lat":35.9,"lng":-78.9},"analysis_tag":"keep","drivers":[{"id":2,"address":"2 Driver Road","lat":35.1,"lng":-78.1,"capacity":4,"org_vehicle_id":50},{"id":1,"address":"1 Driver Road","lat":0,"lng":0,"capacity":8}],"participants":[{"id":11,"address":"11 Rider Road","lat":35.2,"lng":-78.2},{"id":10,"address":"10 Rider Road","lat":0,"lng":0}]}`,
+			`{"activity":{"id":100},"analysis_tag":"keep","drivers":[{"id":2,"capacity":4,"org_vehicle_id":50},{"id":1,"capacity":8}],"participants":[{"id":11},{"id":10}]}`,
+		},
+		"empty":   {1, `{"activity":{"id":0,"lat":0,"lng":0},"drivers":[],"participants":[]}`, `{"activity":{"id":0},"drivers":[],"participants":[]}`},
+		"sparse":  {1, `{"drivers":[{"id":1,"address":"1 Driver Road","capacity":8}]}`, `{"drivers":[{"id":1,"capacity":8}]}`},
+		"current": {2, `{"activity":{"id":100},"drivers":[{"id":1,"capacity":8}],"participants":[{"id":10}]}`, `{"activity":{"id":100},"drivers":[{"id":1,"capacity":8}],"participants":[{"id":10}]}`},
+	}
+	for session, row := range rows {
+		if _, err := db.ExecContext(ctx, insert, eventID, session, row.version, row.input, untouched); err != nil {
 			t.Fatal(err)
 		}
+	}
+	var currentRowVersion string
+	if err := db.QueryRowContext(ctx, `SELECT xmin::text FROM route_feedback WHERE session_id = 'current'`).Scan(&currentRowVersion); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := migrator.Up(); err != nil {
 		t.Fatal(err)
 	}
 
-	for session, want := range map[string]string{
-		"legacy":  `{"activity": {"id": 100}, "drivers": [{"id": 2, "capacity": 4, "org_vehicle_id": 50}, {"id": 1, "capacity": 8}], "participants": [{"id": 11}, {"id": 10}]}`,
-		"empty":   `{"activity": {"id": 0}, "drivers": [], "participants": []}`,
-		"current": `{"activity": {"id": 100}, "drivers": [{"id": 1, "capacity": 8}], "participants": [{"id": 10}]}`,
-	} {
-		var got string
+	decode := func(document string) any {
+		t.Helper()
+		var decoded any
+		if err := json.Unmarshal([]byte(document), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		return decoded
+	}
+	for session, row := range rows {
+		var input, proposed, final, changes, note, rowVersion string
 		var version int
-		if err := db.QueryRowContext(ctx, `SELECT input::text, schema_version FROM route_feedback WHERE session_id = $1`, session).Scan(&got, &version); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT input::text, schema_version, proposed::text, final::text, changes::text, reviewer_note, xmin::text FROM route_feedback WHERE session_id = $1`, session).
+			Scan(&input, &version, &proposed, &final, &changes, &note, &rowVersion); err != nil {
 			t.Fatal(err)
 		}
 		// Postgres orders jsonb keys its own way, so compare the decoded documents.
-		var gotDoc, wantDoc any
-		if err := json.Unmarshal([]byte(got), &gotDoc); err != nil {
-			t.Fatal(err)
+		if !reflect.DeepEqual(decode(input), decode(row.want)) || version != 2 {
+			t.Fatalf("%s feedback after scrub = version %d %s, want version 2 %s", session, version, input, row.want)
 		}
-		if err := json.Unmarshal([]byte(want), &wantDoc); err != nil {
-			t.Fatal(err)
+		if !reflect.DeepEqual(decode(proposed), decode(untouched)) || !reflect.DeepEqual(decode(final), decode(untouched)) ||
+			!reflect.DeepEqual(decode(changes), decode(`[{"kind":"participant_moved","participant_id":10}]`)) || note != "Rider asked for this driver" {
+			t.Fatalf("%s feedback lost data outside input: proposed=%s final=%s changes=%s note=%q", session, proposed, final, changes, note)
 		}
-		if !reflect.DeepEqual(gotDoc, wantDoc) || version != 2 {
-			t.Fatalf("%s feedback after scrub = version %d %s, want version 2 %s", session, version, got, want)
+		if session == "current" && rowVersion != currentRowVersion {
+			t.Fatal("the scrub rewrote a row that was already at schema version 2")
 		}
 	}
 }
