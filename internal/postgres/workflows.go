@@ -7,12 +7,18 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aryan-binazir/ride-home-router/internal/credentials"
 	"github.com/aryan-binazir/ride-home-router/internal/database"
 )
 
-type workflowRepository struct{ db *sql.DB }
+type workflowRepository struct {
+	db         *sql.DB
+	dataCipher *credentials.Cipher
+}
 
-func (s *Store) Workflows() database.WorkflowRepository { return &workflowRepository{db: s.db} }
+func (s *Store) Workflows() database.WorkflowRepository {
+	return &workflowRepository{db: s.db, dataCipher: s.dataCipher}
+}
 
 func (r *workflowRepository) Create(ctx context.Context, kind, id string, data []byte, ttl time.Duration) error {
 	if len(data) > 24<<20 {
@@ -92,7 +98,7 @@ func (r *workflowRepository) Transact(ctx context.Context, kind, id string, ttl 
 	if err != nil {
 		return err
 	}
-	if err = update(&record, workflowWrites{db: r.db, tx: tx}); err != nil {
+	if err = update(&record, workflowWrites{db: r.db, tx: tx, dataCipher: r.dataCipher}); err != nil {
 		return err
 	}
 	if len(record.Data) > 24<<20 {

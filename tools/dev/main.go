@@ -129,7 +129,7 @@ func run() error {
 	}()
 	transport := localTransport{endpoint: providerHost, base: &http.Transport{Proxy: nil}}
 	http.DefaultTransport = transport
-	srv, err := server.New(ctx, server.Config{DatabaseURL: cfg.DatabaseURL, CredentialEncryptionKey: cfg.EncryptionKey, Auth: p.config(&http.Client{Transport: transport, Timeout: 5 * time.Second}), Addr: strings.Replace(listener.Addr().String(), "127.0.0.1:", "127.0.0.2:", 1)})
+	srv, err := server.New(ctx, server.Config{DatabaseURL: cfg.DatabaseURL, CredentialEncryptionKey: cfg.EncryptionKey, DataEncryptionKey: cfg.EncryptionKey, Auth: p.config(&http.Client{Transport: transport, Timeout: 5 * time.Second}), Addr: strings.Replace(listener.Addr().String(), "127.0.0.1:", "127.0.0.2:", 1)})
 	if err != nil {
 		return err
 	}

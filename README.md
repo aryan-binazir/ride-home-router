@@ -38,6 +38,8 @@ For `make serve` and deployments, the first six values are required. Missing or 
 | `ADMIN_EMAILS` | Comma-separated verified admin emails. No empty entries or trailing commas. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Base64-encoded 32-byte key, identical on every replica and stored outside Postgres. |
 | `CREDENTIAL_ENCRYPTION_PREVIOUS_KEY` | Optional. The key being retired, set only during a rotation. |
+| `DATA_ENCRYPTION_KEY` | Optional for now. Base64-encoded 32-byte key, different from `CREDENTIAL_ENCRYPTION_KEY`, identical on every replica. See [roster data encryption](#roster-data-encryption). |
+| `DATA_ENCRYPTION_PREVIOUS_KEY` | Optional. The data key being retired, set only during a rotation. |
 | `DATABASE_URL` | Postgres URL; Make supplies local defaults. |
 | `PORT` | Default loopback port: `8080`. |
 | `--addr` | Override listen address. |
@@ -68,6 +70,18 @@ To rotate the encryption key:
 3. Remove `CREDENTIAL_ENCRYPTION_PREVIOUS_KEY` and redeploy. Confirm address suggestions still work; while both keys are loaded a search proves nothing, because the old ciphertext still opens.
 
 Back up the encryption key separately. Losing it requires restoring it or setting a new key on every replica and re-entering the Google credential. Before migrating an old plaintext credential table, explicitly remove its key through the old app and stop old replicas; migration refuses populated credentials. Rollback also requires deleting the credential first and stopping writes.
+
+### Roster data encryption
+
+With `DATA_ENCRYPTION_KEY` set, every write that changes a participant's or driver's home location (create, edit, import, coordinate refresh) also stores the address, address label, matched address and coordinates sealed with AES-256-GCM in `private_enc`. The plaintext columns are still written and still read, so this stage alone does not protect the data; it prepares the cutover that stops writing plaintext.
+
+To enable it: generate a key with `openssl rand -base64 32`, back it up outside Railway, set it on every replica and deploy. Once only replicas with the key are running, seal the existing rows:
+
+```sh
+DATABASE_URL=... DATA_ENCRYPTION_KEY=... migrate encrypt-roster
+```
+
+The command is safe to rerun and safe to run while the app is in use. It also re-seals rows edited by a replica that had no key. To rotate the data key, set the new key, move the old one to `DATA_ENCRYPTION_PREVIOUS_KEY`, deploy, rerun the command with both set, then remove the previous key. `make dev` uses its local credential key as the data key.
 
 ## Use
 

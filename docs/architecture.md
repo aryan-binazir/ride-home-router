@@ -16,7 +16,7 @@ For dual-format actions such as [roster writes](../internal/handlers/roster_pers
 | --- | --- | --- |
 | [`internal/access`](../internal/access) | Clerk token and identity checks, email approval, and access management. | |
 | [`internal/access/accesstest`](../internal/access/accesstest) | Local Clerk-compatible auth fixture for Go tests. | |
-| [`internal/credentials`](../internal/credentials) | Encryption and decryption for stored credentials. | |
+| [`internal/credentials`](../internal/credentials) | AES-GCM sealing for the stored Google credential and, under a separate data key, roster home locations. | |
 | [`internal/database`](../internal/database) | Repository contracts, workflow records, and shared persistence errors. | [0007](adr/0007-durable-roster-import-lifecycle.md), [0008](adr/0008-route-session-transition-ownership.md) |
 | [`internal/database/workflowtest`](../internal/database/workflowtest) | In-memory `WorkflowRepository` fake for tests. | |
 | [`internal/distance`](../internal/distance) | Solver distance estimates and the legacy Google matrix provider. | [0006](adr/0006-routing-cost-and-google-terms.md) |

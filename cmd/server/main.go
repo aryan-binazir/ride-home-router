@@ -64,6 +64,8 @@ func run(args []string) error {
 	srv, err := server.New(context.Background(), server.Config{
 		CredentialEncryptionKey:         os.Getenv("CREDENTIAL_ENCRYPTION_KEY"),
 		CredentialEncryptionPreviousKey: os.Getenv("CREDENTIAL_ENCRYPTION_PREVIOUS_KEY"),
+		DataEncryptionKey:               os.Getenv("DATA_ENCRYPTION_KEY"),
+		DataEncryptionPreviousKey:       os.Getenv("DATA_ENCRYPTION_PREVIOUS_KEY"),
 		Auth: access.Config{
 			SecretKey:         os.Getenv("CLERK_SECRET_KEY"),
 			PublishableKey:    os.Getenv("CLERK_PUBLISHABLE_KEY"),

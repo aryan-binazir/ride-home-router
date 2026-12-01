@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aryan-binazir/ride-home-router/internal/credentials"
 	"github.com/aryan-binazir/ride-home-router/internal/database"
 	"github.com/aryan-binazir/ride-home-router/internal/models"
 )
 
 type driverRepository struct {
-	db *sql.DB
+	db     *sql.DB
+	cipher *credentials.Cipher
 }
 
 const driverColumns = `id, name, address, COALESCE(address_name, ''), lat, lng, vehicle_capacity, created_at, updated_at, deleted_at, COALESCE(geocoded_at, '0001-01-01 UTC'::timestamptz), matched_address, address_match`
@@ -92,9 +94,12 @@ const insertDriver = `
 
 func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 	return rosterWriteCore[models.Driver]{
-		db:     r.db,
-		noun:   "driver",
-		table:  "drivers",
+		db:    r.db,
+		noun:  "driver",
+		table: "drivers",
+		seal: func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error {
+			return syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, inserted)
+		},
 		labels: driverLabels,
 		key: func(d *models.Driver) string {
 			return models.RosterKey(d.Name, d.Address)
@@ -172,9 +177,23 @@ func (r *driverRepository) Restore(ctx context.Context, id int64) error {
 }
 
 func (r *driverRepository) UpdateCoordinates(ctx context.Context, id int64, address string, coords models.Coordinates, geocodedAt time.Time) error {
-	result, err := r.db.ExecContext(ctx, `UPDATE drivers SET lat = $1, lng = $2, geocoded_at = $3 WHERE id = $4 AND address = $5 AND deleted_at IS NULL`, coords.Lat, coords.Lng, geocodedAt, id, address)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin coordinates transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `UPDATE drivers SET lat = $1, lng = $2, geocoded_at = $3 WHERE id = $4 AND address = $5 AND deleted_at IS NULL`, coords.Lat, coords.Lng, geocodedAt, id, address)
 	if err != nil {
 		return fmt.Errorf("failed to update coordinates: %w", err)
 	}
-	return rowsAffectedOrNotFound(result)
+	if err := rowsAffectedOrNotFound(result); err != nil {
+		return err
+	}
+	if err := syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, false); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit coordinates: %w", err)
+	}
+	return nil
 }
