@@ -37,6 +37,7 @@ For `make serve` and deployments, the first six values are required. Missing or 
 | `CLERK_AUTHORIZED_PARTIES` | Comma-separated exact browser origins; no trailing slash. Local example: `http://127.0.0.1:8080`. HTTP requires loopback. |
 | `ADMIN_EMAILS` | Comma-separated verified admin emails. No empty entries or trailing commas. |
 | `CREDENTIAL_ENCRYPTION_KEY` | Base64-encoded 32-byte key, identical on every replica and stored outside Postgres. |
+| `CREDENTIAL_ENCRYPTION_PREVIOUS_KEY` | Optional. The key being retired, set only during a rotation. |
 | `DATABASE_URL` | Postgres URL; Make supplies local defaults. |
 | `PORT` | Default loopback port: `8080`. |
 | `--addr` | Override listen address. |
@@ -59,6 +60,12 @@ Only GET/HEAD requests to `/sign-in`, `/auth/config`, `/static/*`, `/healthz`, `
 To change Clerk instances, preserve Postgres and approved/admin emails, stop old replicas, switch all three Clerk keys together, and verify authorized origins. Users sign in again; access follows verified email, not Clerk IDs. Rotate signing keys consistently across replicas.
 
 The Google key must allow Routes API, Geocoding API and Places API (New). Only admins can save, replace or delete it. Postgres stores it encrypted with AES-256-GCM; the UI never returns it. `GOOGLE_MAPS_API_KEY` is ignored. Replicas read changes without restart. Deleting the key prevents new provider lookups; estimate-based planning can still produce itineraries without timings.
+
+To rotate the encryption key:
+
+1. Generate a new key. Set it as `CREDENTIAL_ENCRYPTION_KEY` and move the old one to `CREDENTIAL_ENCRYPTION_PREVIOUS_KEY` on every replica. Do not change the Google key until every old replica has stopped; replicas without the new key cannot read a credential saved under it.
+2. Replace the Google key in settings and confirm the save succeeds.
+3. Remove `CREDENTIAL_ENCRYPTION_PREVIOUS_KEY` and redeploy. Confirm address suggestions still work; while both keys are loaded a search proves nothing, because the old ciphertext still opens.
 
 Back up the encryption key separately. Losing it requires restoring it or setting a new key on every replica and re-entering the Google credential. Before migrating an old plaintext credential table, explicitly remove its key through the old app and stop old replicas; migration refuses populated credentials. Rollback also requires deleting the credential first and stopping writes.
 

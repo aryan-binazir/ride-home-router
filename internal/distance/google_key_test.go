@@ -34,10 +34,10 @@ func TestGoogleMapsKeyDatabaseReplacementAndDeletion(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if err := first.ConfigureCredentialEncryption(postgrestest.EncryptionKey); err != nil {
+	if err := first.ConfigureCredentialEncryption(postgrestest.EncryptionKey, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := second.ConfigureCredentialEncryption(postgrestest.EncryptionKey); err != nil {
+	if err := second.ConfigureCredentialEncryption(postgrestest.EncryptionKey, ""); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex

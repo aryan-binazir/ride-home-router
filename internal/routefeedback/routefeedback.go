@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	SchemaVersion = 1
+	SchemaVersion = 2
 	// AuthenticatedUserEmailHeader is set by Cloudflare Access for authenticated requests.
 	AuthenticatedUserEmailHeader = "Cf-Access-Authenticated-User-Email"
 )
@@ -24,7 +24,7 @@ type (
 	Route       = models.RouteFeedbackRoute
 )
 
-// Build projects a commit snapshot into typed DTOs that cannot expose person names or timestamps.
+// Build projects a commit snapshot into typed DTOs whose structured fields cannot carry person names, addresses, coordinates or timestamps.
 func Build(snapshot routesession.CommitSnapshot) Record {
 	input := Input{
 		Drivers:      make([]Driver, 0, len(snapshot.SelectedDrivers)),
@@ -34,7 +34,7 @@ func Build(snapshot routesession.CommitSnapshot) Record {
 		input.Activity = Activity{ID: snapshot.ActivityLocation.ID}
 	}
 	for _, driver := range snapshot.SelectedDrivers {
-		inputDriver := Driver{ID: driver.ID, Address: driver.Address, Capacity: driver.VehicleCapacity}
+		inputDriver := Driver{ID: driver.ID, Capacity: driver.VehicleCapacity}
 		if vehicle := snapshot.DriverOrgVehicles[driver.ID]; vehicle != nil {
 			inputDriver.OrgVehicleID = new(vehicle.ID)
 		}
@@ -81,9 +81,7 @@ func participantsFromRoutes(routes []models.CalculatedRoute) []Participant {
 				continue
 			}
 			seen[participant.ID] = struct{}{}
-			participants = append(participants, Participant{
-				ID: participant.ID, Address: participant.Address,
-			})
+			participants = append(participants, Participant{ID: participant.ID})
 		}
 	}
 	return participants

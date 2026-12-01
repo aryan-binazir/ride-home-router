@@ -46,10 +46,12 @@ type Server struct {
 
 type Config struct {
 	CredentialEncryptionKey string
-	Auth                    access.Config
-	Addr                    string
-	AllowedHosts            []string
-	DatabaseURL             string
+	// CredentialEncryptionPreviousKey, when set, still opens credentials saved before a key rotation.
+	CredentialEncryptionPreviousKey string
+	Auth                            access.Config
+	Addr                            string
+	AllowedHosts                    []string
+	DatabaseURL                     string
 	// RoutingEngine selects "estimate" (default: provider-free planning that is
 	// measured afterwards) or "matrix" (legacy Google distance matrix, kept only
 	// to compare route quality).
@@ -81,7 +83,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("failed to initialize data store: %w", err)
 	}
 
-	if err := db.ConfigureCredentialEncryption(cfg.CredentialEncryptionKey); err != nil {
+	if err := db.ConfigureCredentialEncryption(cfg.CredentialEncryptionKey, cfg.CredentialEncryptionPreviousKey); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("credential encryption: %w", err)
 	}

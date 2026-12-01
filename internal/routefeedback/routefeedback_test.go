@@ -17,7 +17,7 @@ func TestBuildCreatesAllowlistedBeforeAndAfterRecord(t *testing.T) {
 	snapshot := feedbackSnapshot()
 	record := Build(snapshot)
 
-	if record.SchemaVersion != SchemaVersion || record.SessionID != "session-1" || record.Mode != models.RouteModeDropoff {
+	if record.SchemaVersion != 2 || record.SessionID != "session-1" || record.Mode != models.RouteModeDropoff {
 		t.Fatalf("record metadata = %#v", record)
 	}
 	if len(record.Input.Drivers) != 3 {
@@ -40,12 +40,19 @@ func TestBuildCreatesAllowlistedBeforeAndAfterRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal record: %v", err)
 	}
-	for _, forbidden := range []string{`"name":`, `"address_name":`, `"created_at":`, `"updated_at":`} {
+	for _, forbidden := range []string{`"name":`, `"address":`, `"address_name":`, `"lat":`, `"lng":`, `"created_at":`, `"updated_at":`} {
 		if strings.Contains(string(payload), forbidden) {
 			t.Fatalf("feedback JSON contains forbidden key %s: %s", forbidden, payload)
 		}
 	}
-	for _, required := range []string{`"address":"1 Driver Road"`, `"org_vehicle_id":50`, `"participant_ids":[10]`} {
+	input, err := json.Marshal(record.Input)
+	if err != nil {
+		t.Fatalf("marshal input: %v", err)
+	}
+	if want := `{"activity":{"id":100},"drivers":[{"id":1,"capacity":8,"org_vehicle_id":50},{"id":2,"capacity":4},{"id":3,"capacity":5}],"participants":[{"id":10},{"id":11}]}`; string(input) != want {
+		t.Fatalf("feedback input = %s, want %s", input, want)
+	}
+	for _, required := range []string{`"org_vehicle_id":50`, `"participant_ids":[10]`} {
 		if !strings.Contains(string(payload), required) {
 			t.Fatalf("feedback JSON missing %s: %s", required, payload)
 		}

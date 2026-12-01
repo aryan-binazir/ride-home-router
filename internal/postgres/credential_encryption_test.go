@@ -32,14 +32,14 @@ func TestCredentialEncryptionStorageAndRecovery(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if err = db.ConfigureCredentialEncryption(""); err == nil {
+	if err = db.ConfigureCredentialEncryption("", ""); err == nil {
 		t.Fatal("missing key accepted")
 	}
 	if err = db.Settings().SetGoogleMapsKey(t.Context(), "must-not-be-plaintext"); err == nil {
 		t.Fatal("unconfigured write accepted")
 	}
 	const secret = "synthetic-google-secret"
-	if err = db.ConfigureCredentialEncryption(postgrestest.EncryptionKey); err != nil {
+	if err = db.ConfigureCredentialEncryption(postgrestest.EncryptionKey, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Settings().SetGoogleMapsKey(t.Context(), secret); err != nil {
@@ -72,11 +72,17 @@ func TestCredentialEncryptionStorageAndRecovery(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	if err = replica.ConfigureCredentialEncryption(wrong); err != nil {
+	if err = replica.ConfigureCredentialEncryption(wrong, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = replica.Settings().GoogleMapsKey(t.Context()); err == nil {
 		t.Fatal("wrong key decrypted credential")
+	}
+	if err = replica.ConfigureCredentialEncryption(wrong, postgrestest.EncryptionKey); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = replica.Settings().GoogleMapsKey(t.Context()); err != nil || got != secret {
+		t.Fatal("rotated replica could not read the credential saved under the previous key")
 	}
 	if err = replica.Settings().SetGoogleMapsKey(t.Context(), "replacement-secret"); err != nil {
 		t.Fatal(err)

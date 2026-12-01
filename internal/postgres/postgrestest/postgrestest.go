@@ -34,7 +34,7 @@ func Open(t testing.TB) *postgres.Store {
 	if err != nil {
 		t.Fatalf("open test Postgres store: %v", err)
 	}
-	if err := store.ConfigureCredentialEncryption(EncryptionKey); err != nil {
+	if err := store.ConfigureCredentialEncryption(EncryptionKey, ""); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -51,7 +51,7 @@ func OpenURL(t testing.TB, databaseURL string) *postgres.Store {
 	if err != nil {
 		t.Fatalf("open replica store: %v", err)
 	}
-	if err := store.ConfigureCredentialEncryption(EncryptionKey); err != nil {
+	if err := store.ConfigureCredentialEncryption(EncryptionKey, ""); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {

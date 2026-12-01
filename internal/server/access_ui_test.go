@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/aryan-binazir/ride-home-router/internal/access/accesstest"
+	"github.com/aryan-binazir/ride-home-router/internal/logtest"
 	"github.com/aryan-binazir/ride-home-router/internal/postgres/postgrestest"
 )
 
@@ -49,7 +51,24 @@ func TestAccessSettingsCookieManagement(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `id="access-slot"`) {
 		t.Fatalf("admin settings %d %s", w.Code, w.Body.String())
 	}
+	audit, err := os.CreateTemp(t.TempDir(), "audit-*.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := audit.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	logtest.Capture(t, audit)
 	w = request("POST", "/api/v1/access", admin, "email=MEMBER%40example.test", true)
+	logBytes, err := os.ReadFile(audit.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if logged := string(logBytes); !strings.Contains(logged, `msg="Access change"`) || !strings.Contains(logged, "email=m***@example.test") || strings.Contains(logged, "member@example.test") {
+		t.Fatalf("access change log should carry a masked email: %s", logged)
+	}
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "member@example.test") || !strings.Contains(w.Body.String(), `hx-delete="/api/v1/access"`) {
 		t.Fatalf("approve HTMX %d %s", w.Code, w.Body.String())
 	}
