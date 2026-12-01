@@ -79,7 +79,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if err = db.ConfigureCredentialEncryption(cfg.EncryptionKey); err != nil {
+	if err = db.ConfigureCredentialEncryption(cfg.EncryptionKey, ""); err != nil {
 		_ = db.Close()
 		return err
 	}

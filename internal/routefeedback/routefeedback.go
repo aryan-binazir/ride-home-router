@@ -24,7 +24,7 @@ type (
 	Route       = models.RouteFeedbackRoute
 )
 
-// Build projects a commit snapshot into typed DTOs that cannot expose person names, addresses, coordinates or timestamps.
+// Build projects a commit snapshot into typed DTOs whose structured fields cannot carry person names, addresses, coordinates or timestamps.
 func Build(snapshot routesession.CommitSnapshot) Record {
 	input := Input{
 		Drivers:      make([]Driver, 0, len(snapshot.SelectedDrivers)),

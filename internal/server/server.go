@@ -83,11 +83,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("failed to initialize data store: %w", err)
 	}
 
-	var previousKeys []string
-	if cfg.CredentialEncryptionPreviousKey != "" {
-		previousKeys = append(previousKeys, cfg.CredentialEncryptionPreviousKey)
-	}
-	if err := db.ConfigureCredentialEncryption(cfg.CredentialEncryptionKey, previousKeys...); err != nil {
+	if err := db.ConfigureCredentialEncryption(cfg.CredentialEncryptionKey, cfg.CredentialEncryptionPreviousKey); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("credential encryption: %w", err)
 	}

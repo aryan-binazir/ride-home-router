@@ -45,7 +45,14 @@ func TestBuildCreatesAllowlistedBeforeAndAfterRecord(t *testing.T) {
 			t.Fatalf("feedback JSON contains forbidden key %s: %s", forbidden, payload)
 		}
 	}
-	for _, required := range []string{`"activity":{"id":100}`, `"org_vehicle_id":50`, `"participant_ids":[10]`} {
+	input, err := json.Marshal(record.Input)
+	if err != nil {
+		t.Fatalf("marshal input: %v", err)
+	}
+	if want := `{"activity":{"id":100},"drivers":[{"id":1,"capacity":8,"org_vehicle_id":50},{"id":2,"capacity":4},{"id":3,"capacity":5}],"participants":[{"id":10},{"id":11}]}`; string(input) != want {
+		t.Fatalf("feedback input = %s, want %s", input, want)
+	}
+	for _, required := range []string{`"org_vehicle_id":50`, `"participant_ids":[10]`} {
 		if !strings.Contains(string(payload), required) {
 			t.Fatalf("feedback JSON missing %s: %s", required, payload)
 		}

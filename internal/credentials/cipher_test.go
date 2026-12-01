@@ -7,7 +7,7 @@ import (
 )
 
 func TestCipherAuthenticatesAndRandomizes(t *testing.T) {
-	c, err := New(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32))))
+	c, err := New(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32))), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestCipherAuthenticatesAndRandomizes(t *testing.T) {
 	if err != nil || got != "provider-secret" {
 		t.Fatal("round trip failed")
 	}
-	wrong, _ := New(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("b", 32))))
+	wrong, _ := New(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("b", 32))), "")
 	if _, err = wrong.Open(first, "google_maps_api_key"); err == nil {
 		t.Fatal("wrong key accepted")
 	}
@@ -38,7 +38,7 @@ func TestCipherAuthenticatesAndRandomizes(t *testing.T) {
 
 func TestCipherRequiresStrongKey(t *testing.T) {
 	for _, key := range []string{"", "not-base64", base64.StdEncoding.EncodeToString(make([]byte, 16))} {
-		if _, err := New(key); err == nil {
+		if _, err := New(key, ""); err == nil {
 			t.Fatal("invalid key accepted")
 		}
 	}
@@ -54,7 +54,7 @@ func TestCipherRequiresStrongKey(t *testing.T) {
 func TestCipherOpensWithPreviousKeyDuringRotation(t *testing.T) {
 	oldKey := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))
 	newKey := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("b", 32)))
-	old, err := New(oldKey)
+	old, err := New(oldKey, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,11 @@ func TestCipherOpensWithPreviousKeyDuringRotation(t *testing.T) {
 	if _, err = old.Open(resaved, "google_maps_api_key"); err == nil {
 		t.Fatal("new credential was sealed with the previous key")
 	}
-	primaryOnly, _ := New(newKey)
+	primaryOnly, _ := New(newKey, "")
 	if got, err := primaryOnly.Open(resaved, "google_maps_api_key"); err != nil || got != "provider-secret" {
 		t.Fatalf("re-saved credential needs the previous key: %v", err)
 	}
-	if _, err = New(newKey, "not-base64"); err == nil {
-		t.Fatal("invalid previous key accepted")
+	if _, err = New(newKey, "not-base64"); err == nil || !strings.HasPrefix(err.Error(), "previous credential encryption key") {
+		t.Fatalf("invalid previous key: %v", err)
 	}
 }

@@ -198,5 +198,9 @@ func maskEmail(email string) string {
 		return "***"
 	}
 	_, size := utf8.DecodeRuneInString(email)
-	return email[:size] + "***" + email[at:]
+	masked := email[:size] + "***" + email[at:]
+	if masked == email {
+		return "***"
+	}
+	return masked
 }
