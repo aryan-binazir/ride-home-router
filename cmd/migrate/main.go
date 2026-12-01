@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aryan-binazir/ride-home-router/internal/postgres"
 	"github.com/aryan-binazir/ride-home-router/migrations"
 )
 
@@ -26,7 +27,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	if action == "up" {
 		if len(args) != 0 {
-			_, _ = fmt.Fprintln(stderr, "migration: usage: migrate [up|version|down --confirm]")
+			_, _ = fmt.Fprintln(stderr, "migration: usage: migrate [up|version|down --confirm|encrypt-roster]")
 			return 1
 		}
 		databaseURL, ok := loadDatabaseURL(stderr)
@@ -57,6 +58,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	}
+	if action == "encrypt-roster" {
+		return encryptRoster(args, stdout, stderr)
 	}
 	if action != "down" {
 		_, _ = fmt.Fprintf(stderr, "migration: unsupported action %q\n", action)
@@ -89,6 +93,46 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "migration: rollback applied; failed to inspect resulting version: %v\n", err)
 		return 1
 	}
+	return 0
+}
+
+// encryptRoster seals participants' and drivers' home locations with DATA_ENCRYPTION_KEY. It never runs as part
+// of "up": an operator runs it once the key is set, and again after replicas that predate the sealed column stop.
+func encryptRoster(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		_, _ = fmt.Fprintln(stderr, "migration: usage: migrate encrypt-roster")
+		return 1
+	}
+	databaseURL, ok := loadDatabaseURL(stderr)
+	if !ok {
+		return 1
+	}
+	key := strings.TrimSpace(os.Getenv("DATA_ENCRYPTION_KEY"))
+	if key == "" {
+		_, _ = fmt.Fprintln(stderr, "encrypt-roster: DATA_ENCRYPTION_KEY is required")
+		return 1
+	}
+	ctx := context.Background()
+	store, err := postgres.New(ctx, databaseURL)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "encrypt-roster: %v\n", err)
+		return 1
+	}
+	defer func() { _ = store.Close() }()
+	if err := store.ConfigureDataEncryption(key, strings.TrimSpace(os.Getenv("DATA_ENCRYPTION_PREVIOUS_KEY"))); err != nil {
+		_, _ = fmt.Fprintf(stderr, "encrypt-roster: %v\n", err)
+		return 1
+	}
+	if err := store.ReadinessCheck(ctx); err != nil {
+		_, _ = fmt.Fprintf(stderr, "encrypt-roster: %v\n", err)
+		return 1
+	}
+	result, err := store.EncryptRoster(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "encrypt-roster: stopped after sealing %d rows; rerun to continue: %v\n", result.Sealed, err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "encrypt-roster: sealed %d rows, %d already current\n", result.Sealed, result.Current)
 	return 0
 }
 

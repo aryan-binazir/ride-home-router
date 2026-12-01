@@ -28,6 +28,7 @@ const (
 type Store struct {
 	db               *sql.DB
 	credentialCipher *credentials.Cipher
+	dataCipher       *credentials.Cipher
 }
 
 func New(ctx context.Context, databaseURL string) (*Store, error) {
@@ -81,10 +82,12 @@ func (s *Store) ReadinessCheck(ctx context.Context) error {
 }
 
 func (s *Store) Participants() database.ParticipantRepository {
-	return &participantRepository{db: s.db}
+	return &participantRepository{db: s.db, cipher: s.dataCipher}
 }
 
-func (s *Store) Drivers() database.DriverRepository { return &driverRepository{db: s.db} }
+func (s *Store) Drivers() database.DriverRepository {
+	return &driverRepository{db: s.db, cipher: s.dataCipher}
+}
 
 func (s *Store) Settings() database.SettingsRepository {
 	return &settingsRepository{db: s.db, cipher: s.credentialCipher}

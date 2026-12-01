@@ -128,3 +128,10 @@ func TestMalformedPreviousEncryptionKeyPreventsStartup(t *testing.T) {
 		t.Fatalf("startup with a malformed previous key: %v", err)
 	}
 }
+
+func TestMalformedDataEncryptionKeyPreventsStartup(t *testing.T) {
+	_, err := New(t.Context(), Config{CredentialEncryptionKey: postgrestest.EncryptionKey, DataEncryptionKey: "not-a-key", DatabaseURL: postgrestest.DatabaseURL(t)})
+	if err == nil || !strings.HasPrefix(err.Error(), "data encryption: ") || strings.Contains(err.Error(), "not-a-key") {
+		t.Fatalf("startup with a malformed data key: %v", err)
+	}
+}

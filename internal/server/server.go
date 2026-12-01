@@ -48,10 +48,13 @@ type Config struct {
 	CredentialEncryptionKey string
 	// CredentialEncryptionPreviousKey, when set, still opens credentials saved before a key rotation.
 	CredentialEncryptionPreviousKey string
-	Auth                            access.Config
-	Addr                            string
-	AllowedHosts                    []string
-	DatabaseURL                     string
+	// DataEncryptionKey seals roster home locations. Unset, they are stored as before.
+	DataEncryptionKey         string
+	DataEncryptionPreviousKey string
+	Auth                      access.Config
+	Addr                      string
+	AllowedHosts              []string
+	DatabaseURL               string
 	// RoutingEngine selects "estimate" (default: provider-free planning that is
 	// measured afterwards) or "matrix" (legacy Google distance matrix, kept only
 	// to compare route quality).
@@ -86,6 +89,10 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if err := db.ConfigureCredentialEncryption(cfg.CredentialEncryptionKey, cfg.CredentialEncryptionPreviousKey); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("credential encryption: %w", err)
+	}
+	if err := db.ConfigureDataEncryption(cfg.DataEncryptionKey, cfg.DataEncryptionPreviousKey); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("data encryption: %w", err)
 	}
 	gate, err := access.New(cfg.Auth, db)
 	if err != nil {
