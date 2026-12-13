@@ -35,6 +35,12 @@ type ParticipantRepository interface {
 	// UpdateCoordinates refuses to attach a lookup to an address edited while it ran.
 	UpdateCoordinates(ctx context.Context, id int64, address string, coords models.Coordinates, geocodedAt time.Time) error
 	List(ctx context.Context, search string) ([]models.Participant, error)
+	// ListPage returns one page of live matches ordered by name then ID, and the number of matches.
+	// A non-empty labelIDs keeps rows carrying any of those labels. A negative offset reads the first
+	// page; an offset at or past the end reads the last one.
+	ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Participant, int, error)
+	// ListIDs returns the IDs of every row ListPage matches, in no particular order.
+	ListIDs(ctx context.Context, search string, labelIDs []int64) ([]int64, error)
 	ListDeleted(ctx context.Context) ([]models.Participant, error)
 	GetByID(ctx context.Context, id int64) (*models.Participant, error)
 	GetByIDs(ctx context.Context, ids []int64) ([]models.Participant, error)
@@ -55,6 +61,12 @@ type DriverRepository interface {
 	// UpdateCoordinates refuses to attach a lookup to an address edited while it ran.
 	UpdateCoordinates(ctx context.Context, id int64, address string, coords models.Coordinates, geocodedAt time.Time) error
 	List(ctx context.Context, search string) ([]models.Driver, error)
+	// ListPage returns one page of live matches ordered by name then ID, and the number of matches.
+	// A non-empty labelIDs keeps rows carrying any of those labels. A negative offset reads the first
+	// page; an offset at or past the end reads the last one.
+	ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Driver, int, error)
+	// ListIDs returns the IDs of every row ListPage matches, in no particular order.
+	ListIDs(ctx context.Context, search string, labelIDs []int64) ([]int64, error)
 	ListDeleted(ctx context.Context) ([]models.Driver, error)
 	GetByID(ctx context.Context, id int64) (*models.Driver, error)
 	GetByIDs(ctx context.Context, ids []int64) ([]models.Driver, error)
@@ -88,6 +100,8 @@ type LabelRepository interface {
 	RemoveLabelFromDrivers(ctx context.Context, labelID int64, driverIDs []int64) error
 	ListLabelIDsForParticipants(ctx context.Context) (map[int64][]int64, error)
 	ListLabelIDsForDrivers(ctx context.Context) (map[int64][]int64, error)
+	ListLabelIDsForParticipantIDs(ctx context.Context, participantIDs []int64) (map[int64][]int64, error)
+	ListLabelIDsForDriverIDs(ctx context.Context, driverIDs []int64) (map[int64][]int64, error)
 }
 
 type SettingsPatch struct {

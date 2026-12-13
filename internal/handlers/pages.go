@@ -7,13 +7,13 @@ import (
 )
 
 func (h *Handler) HandleIndexPage(w http.ResponseWriter, r *http.Request) {
-	participants, err := h.DB.Participants().List(r.Context(), "")
+	participants, participantTotal, err := h.DB.Participants().ListPage(r.Context(), "", nil, rosterPageSize, 0)
 	if err != nil {
 		h.renderError(w, r, err)
 		return
 	}
 
-	drivers, err := h.DB.Drivers().List(r.Context(), "")
+	drivers, driverTotal, err := h.DB.Drivers().ListPage(r.Context(), "", nil, rosterPageSize, 0)
 	if err != nil {
 		h.renderError(w, r, err)
 		return
@@ -30,21 +30,27 @@ func (h *Handler) HandleIndexPage(w http.ResponseWriter, r *http.Request) {
 		h.renderError(w, r, err)
 		return
 	}
-	participantLabels, err := h.DB.Labels().ListLabelIDsForParticipants(r.Context())
+	participantIDs := make([]int64, len(participants))
+	for i := range participants {
+		participantIDs[i] = participants[i].ID
+	}
+	participantLabels, err := h.DB.Labels().ListLabelIDsForParticipantIDs(r.Context(), participantIDs)
 	if err != nil {
 		h.renderError(w, r, err)
 		return
 	}
-	driverLabels, err := h.DB.Labels().ListLabelIDsForDrivers(r.Context())
+	driverIDs := make([]int64, len(drivers))
+	for i := range drivers {
+		driverIDs[i] = drivers[i].ID
+	}
+	driverLabels, err := h.DB.Labels().ListLabelIDsForDriverIDs(r.Context(), driverIDs)
 	if err != nil {
 		h.renderError(w, r, err)
 		return
 	}
 
-	_, participantEnd, participantNext, _ := pickerWindow(len(participants), 0)
-	_, driverEnd, driverNext, _ := pickerWindow(len(drivers), 0)
-	participants = participants[:participantEnd]
-	drivers = drivers[:driverEnd]
+	_, _, participantNext, _ := pickerWindow(participantTotal, 0)
+	_, _, driverNext, _ := pickerWindow(driverTotal, 0)
 	h.renderTemplate(w, "index.html", IndexPageView{
 		PagedPickers: true, ParticipantNext: participantNext, DriverNext: driverNext,
 		Title:             "Event Planning",

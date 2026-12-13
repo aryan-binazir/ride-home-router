@@ -37,6 +37,14 @@ func (r *participantRepository) List(ctx context.Context, search string) ([]mode
 	return collectParticipants(rows)
 }
 
+func (r *participantRepository) ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Participant, int, error) {
+	return listRosterPage(ctx, r.db, participantLabels, participantColumns, scanParticipant, search, labelIDs, limit, offset)
+}
+
+func (r *participantRepository) ListIDs(ctx context.Context, search string, labelIDs []int64) ([]int64, error) {
+	return listRosterIDs(ctx, r.db, participantLabels, search, labelIDs)
+}
+
 func (r *participantRepository) ListDeleted(ctx context.Context) ([]models.Participant, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT `+participantColumns+`

@@ -17,6 +17,7 @@ import (
 type rosterRepository[T any] interface {
 	GetByID(context.Context, int64) (*T, error)
 	List(context.Context, string) ([]T, error)
+	ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]T, int, error)
 	ListDeleted(context.Context) ([]T, error)
 	Delete(context.Context, int64) error
 	Restore(context.Context, int64) error
@@ -32,6 +33,7 @@ type rosterKind[T, R any] struct {
 	repository func(database.DataStore) rosterRepository[T]
 	labels     func(database.LabelRepository, context.Context, int64) ([]models.Label, error)
 	labelIDs   func(database.LabelRepository, context.Context) (map[int64][]int64, error)
+	labelIDsOf func(database.LabelRepository, context.Context, []int64) (map[int64][]int64, error)
 	identity   func(*T) (id int64, name string)
 	create     func(rosterEditor, context.Context, rosterEdit) (*T, error)
 	update     func(rosterEditor, context.Context, *T, rosterEdit) (*T, error)

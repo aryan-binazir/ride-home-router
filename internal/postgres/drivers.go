@@ -37,6 +37,14 @@ func (r *driverRepository) List(ctx context.Context, search string) ([]models.Dr
 	return collectDrivers(rows)
 }
 
+func (r *driverRepository) ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Driver, int, error) {
+	return listRosterPage(ctx, r.db, driverLabels, driverColumns, scanDriver, search, labelIDs, limit, offset)
+}
+
+func (r *driverRepository) ListIDs(ctx context.Context, search string, labelIDs []int64) ([]int64, error) {
+	return listRosterIDs(ctx, r.db, driverLabels, search, labelIDs)
+}
+
 func (r *driverRepository) ListDeleted(ctx context.Context) ([]models.Driver, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT `+driverColumns+`

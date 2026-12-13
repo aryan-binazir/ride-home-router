@@ -18,4 +18,6 @@ Listing, page and refresh adapters choose templates, response status, toasts and
 
 Confirmation refreshes retain the current search and compute paging over its matching rows, including clamping when confirming an address removes the last match on a page. Both kinds use the existing repositories and models through a handler-local interface for their shared lookup, list, delete and restore operations.
 
-Handler tests use isolated Postgres and cover filtered confirmation, active and deleted pages, JSON shape, label enrichment, refresh adapters and committed-create acknowledgment. The reader adds no SQL limits or snapshot guarantee. Existing name-only ordering, SQL wildcard search and browser import search-state behavior remain outside this change.
+Handler tests use isolated Postgres and cover filtered confirmation, active and deleted pages, JSON shape, label enrichment, refresh adapters and committed-create acknowledgment. The reader adds no snapshot guarantee. SQL wildcard search and browser import search-state behavior remain outside this change.
+
+Live HTML pages now read one window in SQL. `ListPage` applies the search, the 50-row limit and the clamped offset, and label IDs are read for the visible rows only. It orders by name then ID, because a page limit needs a total order to keep equal names in one place across pages. Deleted lists and JSON lists still load every matching row.
