@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 
 	"github.com/aryan-binazir/ride-home-router/internal/models"
 )
@@ -150,9 +150,18 @@ func scoreSolution(routeMetrics map[int64]routeObjectiveMetrics, driverIDs []int
 	return result
 }
 
-func scoreOrderedSolution(routeMetrics []routeObjectiveMetrics) solutionScore {
+// scoreOrderedSolution scores base with the entries at the ascending affected
+// positions replaced by current. Totals are added in position order, which
+// fixes their last bits.
+func scoreOrderedSolution(base []routeObjectiveMetrics, affected []int, current []routeObjectiveMetrics) solutionScore {
 	result := solutionScore{maxDriverDetour: math.Inf(-1)}
-	for _, metrics := range routeMetrics {
+	next := 0
+	for i := range base {
+		metrics := &base[i]
+		if next < len(affected) && affected[next] == i {
+			metrics = &current[next]
+			next++
+		}
 		if !metrics.used {
 			continue
 		}
@@ -182,15 +191,16 @@ func (rc routeContext) routeCorridorSpread(stops []*models.Participant) float64 
 		return 0
 	}
 
-	bearings := make([]float64, len(stops))
-	for i, stop := range stops {
+	var buffer [16]float64
+	bearings := buffer[:0]
+	for _, stop := range stops {
 		if facts, ok := rc.participants[stop]; ok {
-			bearings[i] = facts.bearing
+			bearings = append(bearings, facts.bearing)
 		} else {
-			bearings[i] = bearingFromInstitute(rc.instituteCoords, stop.GetCoords())
+			bearings = append(bearings, bearingFromInstitute(rc.instituteCoords, stop.GetCoords()))
 		}
 	}
-	sort.Float64s(bearings)
+	slices.Sort(bearings)
 
 	largestGap := bearings[0] + 360 - bearings[len(bearings)-1]
 	for i := 1; i < len(bearings); i++ {

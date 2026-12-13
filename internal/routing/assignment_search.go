@@ -29,28 +29,29 @@ func (uncachedCandidateSource) GetDistance(context.Context, models.Coordinates, 
 	return nil, errUncachedCandidate
 }
 
+// assignmentCandidate gives two drivers new stops. first and second are
+// positions in the solution's driver order, with first before second.
 type assignmentCandidate struct {
-	firstDriverID, secondDriverID int64
-	firstStops, secondStops       []*models.Participant
+	first, second           int
+	firstStops, secondStops []*models.Participant
 }
 
 type assignmentEvaluation struct {
-	stops      map[int64][]*models.Participant
-	score      solutionScore
-	err        error
-	panicked   bool
-	panicValue any
+	firstStops, secondStops []*models.Participant
+	score                   solutionScore
+	err                     error
+	panicked                bool
+	panicValue              any
 }
 
-func (candidate assignmentCandidate) evaluate(ctx context.Context, rc routeContext, routes map[int64]*balancedRoute, metrics map[int64]routeObjectiveMetrics, driverIDs []int64) assignmentEvaluation {
-	stops, score, err := rc.optimizeStopsForSolution(ctx, routes, metrics, map[int64][]*models.Participant{
-		candidate.firstDriverID:  candidate.firstStops,
-		candidate.secondDriverID: candidate.secondStops,
-	}, driverIDs, false)
-	return assignmentEvaluation{stops: stops, score: score, err: err}
+func (candidate assignmentCandidate) evaluate(ctx context.Context, rc routeContext, drivers []*models.Driver, metrics []routeObjectiveMetrics) assignmentEvaluation {
+	affected := [2]int{candidate.first, candidate.second}
+	stops := [2][]*models.Participant{candidate.firstStops, candidate.secondStops}
+	score, err := rc.optimizeStopsForSolution(ctx, drivers, metrics, affected[:], stops[:], false)
+	return assignmentEvaluation{firstStops: stops[0], secondStops: stops[1], score: score, err: err}
 }
 
-func evaluateAssignmentBatch(parent context.Context, rc routeContext, routes map[int64]*balancedRoute, metrics map[int64]routeObjectiveMetrics, driverIDs []int64, candidates []assignmentCandidate) []assignmentEvaluation {
+func evaluateAssignmentBatch(parent context.Context, rc routeContext, drivers []*models.Driver, metrics []routeObjectiveMetrics, candidates []assignmentCandidate) []assignmentEvaluation {
 	results := make([]assignmentEvaluation, len(candidates))
 	extra := 0
 	for range min(runtime.GOMAXPROCS(0)-1, cap(assignmentWorkerSlots), len(candidates)-1) {
@@ -62,7 +63,7 @@ func evaluateAssignmentBatch(parent context.Context, rc routeContext, routes map
 	}
 	if extra == 0 {
 		for i, candidate := range candidates {
-			results[i] = candidate.evaluate(parent, rc, routes, metrics, driverIDs)
+			results[i] = candidate.evaluate(parent, rc, drivers, metrics)
 			if results[i].err != nil {
 				break
 			}
@@ -99,7 +100,7 @@ func evaluateAssignmentBatch(parent context.Context, rc routeContext, routes map
 						results[i] = assignmentEvaluation{panicked: true, panicValue: recover()}
 					}
 				}()
-				results[i] = candidates[i].evaluate(ctx, local, routes, metrics, driverIDs)
+				results[i] = candidates[i].evaluate(ctx, local, drivers, metrics)
 				completed = true
 			}()
 		}
@@ -113,28 +114,30 @@ func evaluateAssignmentBatch(parent context.Context, rc routeContext, routes map
 }
 
 type assignmentChange struct {
-	firstDriverID, secondDriverID int64
-	firstStops, secondStops       []*models.Participant
-	score                         solutionScore
-	found                         bool
+	first, second           int
+	firstStops, secondStops []*models.Participant
+	score                   solutionScore
+	found                   bool
 }
 
 func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]*balancedRoute, driverIDs []int64) (int, error) {
 	slices.Sort(driverIDs)
 	candidateEvaluations := 0
-	routeMetrics := make(map[int64]routeObjectiveMetrics, len(driverIDs))
-	for _, driverID := range driverIDs {
+	drivers := make([]*models.Driver, len(driverIDs))
+	routeMetrics := make([]routeObjectiveMetrics, len(driverIDs))
+	for i, driverID := range driverIDs {
 		select {
 		case <-ctx.Done():
 			return 0, ctx.Err()
 		default:
 		}
 
-		metrics, err := rc.evaluateRouteObjective(ctx, routes[driverID].driver, routes[driverID].stops)
+		drivers[i] = routes[driverID].driver
+		metrics, err := rc.evaluateRouteObjective(ctx, drivers[i], routes[driverID].stops)
 		if err != nil {
 			return 0, err
 		}
-		routeMetrics[driverID] = metrics
+		routeMetrics[i] = metrics
 	}
 
 	const maxIterations = 50
@@ -145,7 +148,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 		default:
 		}
 
-		currentScore := scoreSolution(routeMetrics, driverIDs)
+		currentScore := scoreOrderedSolution(routeMetrics, nil, nil)
 		best := assignmentChange{}
 		budgetExhausted := false
 
@@ -162,7 +165,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 				panic(result.panicValue)
 			}
 			if result.err == errUncachedCandidate {
-				result = candidate.evaluate(ctx, rc, routes, routeMetrics, driverIDs)
+				result = candidate.evaluate(ctx, rc, drivers, routeMetrics)
 			}
 			if result.err != nil {
 				return result.err
@@ -171,8 +174,8 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 				return nil
 			}
 			best = assignmentChange{
-				firstDriverID: candidate.firstDriverID, secondDriverID: candidate.secondDriverID,
-				firstStops: result.stops[candidate.firstDriverID], secondStops: result.stops[candidate.secondDriverID], score: result.score, found: true,
+				first: candidate.first, second: candidate.second,
+				firstStops: result.firstStops, secondStops: result.secondStops, score: result.score, found: true,
 			}
 			return nil
 		}
@@ -180,7 +183,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 			if len(pending) == 0 {
 				return ctx.Err()
 			}
-			results := evaluateAssignmentBatch(ctx, rc, routes, routeMetrics, driverIDs, pending)
+			results := evaluateAssignmentBatch(ctx, rc, drivers, routeMetrics, pending)
 			misses := 0
 			for _, result := range results {
 				if result.err == errUncachedCandidate {
@@ -209,7 +212,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 			}
 			candidateEvaluations++
 			if !parallel {
-				return accept(candidate, candidate.evaluate(ctx, rc, routes, routeMetrics, driverIDs))
+				return accept(candidate, candidate.evaluate(ctx, rc, drivers, routeMetrics))
 			}
 			pending = append(pending, candidate)
 			if len(pending) == assignmentBatchSize {
@@ -217,12 +220,15 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 			}
 			return nil
 		}
-		consider := func(firstDriverID, secondDriverID int64, firstStops, secondStops []*models.Participant) error {
-			return considerCandidate(assignmentCandidate{firstDriverID: firstDriverID, secondDriverID: secondDriverID, firstStops: firstStops, secondStops: secondStops})
+		consider := func(first, second int, firstStops, secondStops []*models.Participant) error {
+			if first > second {
+				first, second, firstStops, secondStops = second, first, secondStops, firstStops
+			}
+			return considerCandidate(assignmentCandidate{first: first, second: second, firstStops: firstStops, secondStops: secondStops})
 		}
 
 	routeActivationSearch:
-		for _, sourceDriverID := range driverIDs {
+		for sourceIndex, sourceDriverID := range driverIDs {
 			sourceRoute := routes[sourceDriverID]
 			sourceBlocks := rc.routeHouseholdBlocks(sourceRoute.stops)
 			if len(sourceBlocks) < 2 {
@@ -230,7 +236,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 			}
 			for _, sourceBlock := range sourceBlocks {
 				groupSize := sourceBlock.end - sourceBlock.start
-				for _, destinationDriverID := range driverIDs {
+				for destinationIndex, destinationDriverID := range driverIDs {
 					select {
 					case <-ctx.Done():
 						return iteration, ctx.Err()
@@ -243,7 +249,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 					}
 					newSourceStops := removeRange(sourceRoute.stops, sourceBlock.start, sourceBlock.end)
 					newDestinationStops := slices.Clone(sourceRoute.stops[sourceBlock.start:sourceBlock.end])
-					if err := consider(sourceDriverID, destinationDriverID, newSourceStops, newDestinationStops); err != nil {
+					if err := consider(sourceIndex, destinationIndex, newSourceStops, newDestinationStops); err != nil {
 						return iteration, err
 					}
 					if budgetExhausted {
@@ -259,12 +265,12 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 
 		if !best.found && !budgetExhausted {
 		relocationSearch:
-			for _, sourceDriverID := range driverIDs {
+			for sourceIndex, sourceDriverID := range driverIDs {
 				sourceRoute := routes[sourceDriverID]
 				for _, sourceBlock := range rc.routeHouseholdBlocks(sourceRoute.stops) {
 					groupSize := sourceBlock.end - sourceBlock.start
 					members := sourceRoute.stops[sourceBlock.start:sourceBlock.end]
-					for _, destinationDriverID := range driverIDs {
+					for destinationIndex, destinationDriverID := range driverIDs {
 						select {
 						case <-ctx.Done():
 							return iteration, ctx.Err()
@@ -282,7 +288,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 						for _, destinationPosition := range rc.householdBoundaryPositions(destinationRoute.stops) {
 							newSourceStops := removeRange(sourceRoute.stops, sourceBlock.start, sourceBlock.end)
 							newDestinationStops := insertParticipantsAt(destinationRoute.stops, members, destinationPosition)
-							if err := consider(sourceDriverID, destinationDriverID, newSourceStops, newDestinationStops); err != nil {
+							if err := consider(sourceIndex, destinationIndex, newSourceStops, newDestinationStops); err != nil {
 								return iteration, err
 							}
 							if budgetExhausted {
@@ -302,7 +308,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 				for _, firstBlock := range rc.routeHouseholdBlocks(firstRoute.stops) {
 					firstSize := firstBlock.end - firstBlock.start
 					firstMembers := firstRoute.stops[firstBlock.start:firstBlock.end]
-					for _, secondDriverID := range driverIDs[firstIndex+1:] {
+					for secondOffset, secondDriverID := range driverIDs[firstIndex+1:] {
 						select {
 						case <-ctx.Done():
 							return iteration, ctx.Err()
@@ -323,7 +329,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 								secondMembers := secondRoute.stops[secondBlock.start:secondBlock.end]
 								newFirstStops := replaceRangeWithParticipants(firstRoute.stops, firstBlock.start, firstBlock.end, secondMembers)
 								newSecondStops := replaceRangeWithParticipants(secondRoute.stops, secondBlock.start, secondBlock.end, firstMembers)
-								if err := consider(firstDriverID, secondDriverID, newFirstStops, newSecondStops); err != nil {
+								if err := consider(firstIndex, firstIndex+1+secondOffset, newFirstStops, newSecondStops); err != nil {
 									return iteration, err
 								}
 								if budgetExhausted {
@@ -347,20 +353,18 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 		if !best.found {
 			return iteration, nil
 		}
-		firstRoute := routes[best.firstDriverID]
-		secondRoute := routes[best.secondDriverID]
-		firstRoute.stops = best.firstStops
-		secondRoute.stops = best.secondStops
+		routes[driverIDs[best.first]].stops = best.firstStops
+		routes[driverIDs[best.second]].stops = best.secondStops
 
 		if err := rc.optimizeRouteOrders(ctx, routes, driverIDs); err != nil {
 			return iteration, err
 		}
-		for _, driverID := range driverIDs {
-			metrics, err := rc.evaluateRouteObjective(ctx, routes[driverID].driver, routes[driverID].stops)
+		for i, driverID := range driverIDs {
+			metrics, err := rc.evaluateRouteObjective(ctx, drivers[i], routes[driverID].stops)
 			if err != nil {
 				return iteration, err
 			}
-			routeMetrics[driverID] = metrics
+			routeMetrics[i] = metrics
 		}
 		if budgetExhausted {
 			return iteration + 1, nil
