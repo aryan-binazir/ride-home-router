@@ -91,22 +91,22 @@ func (s rosterRefreshFailureStore) Labels() database.LabelRepository   { return 
 
 type failedParticipantList struct{ database.ParticipantRepository }
 
-func (s failedParticipantList) List(ctx context.Context, search string) ([]models.Participant, error) {
-	rows, err := s.ParticipantRepository.List(ctx, search)
+func (s failedParticipantList) ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Participant, int, error) {
+	rows, total, err := s.ParticipantRepository.ListPage(ctx, search, labelIDs, limit, offset)
 	if err != nil || len(rows) == 0 {
-		return rows, err
+		return rows, total, err
 	}
-	return nil, errors.New("post-write list failure")
+	return nil, 0, errors.New("post-write list failure")
 }
 
 type failedDriverList struct{ database.DriverRepository }
 
-func (s failedDriverList) List(ctx context.Context, search string) ([]models.Driver, error) {
-	rows, err := s.DriverRepository.List(ctx, search)
+func (s failedDriverList) ListPage(ctx context.Context, search string, labelIDs []int64, limit, offset int) ([]models.Driver, int, error) {
+	rows, total, err := s.DriverRepository.ListPage(ctx, search, labelIDs, limit, offset)
 	if err != nil || len(rows) == 0 {
-		return rows, err
+		return rows, total, err
 	}
-	return nil, errors.New("post-write list failure")
+	return nil, 0, errors.New("post-write list failure")
 }
 
 func TestDesktopRosterCreateAcknowledgesCommitWhenRefreshFails(t *testing.T) {

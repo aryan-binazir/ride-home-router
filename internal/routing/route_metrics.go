@@ -10,21 +10,29 @@ import (
 
 type routeContext struct {
 	distanceCalc    distance.Lookup
+	solveDistances  *solveDistanceLookup
 	instituteCoords models.Coordinates
+	institutePoint  int
 	mode            RouteMode
 	participants    map[*models.Participant]participantFacts
+	driverPoints    map[*models.Driver]int
 }
 
 type participantFacts struct {
 	household string
 	bearing   float64
+	point     int
 }
 
 func (rc *routeContext) prepareParticipants(participants []*models.Participant) {
 	rc.participants = make(map[*models.Participant]participantFacts, len(participants))
 	for _, p := range participants {
 		if p != nil {
-			rc.participants[p] = participantFacts{household: householdKey(p), bearing: bearingFromInstitute(rc.instituteCoords, p.GetCoords())}
+			rc.participants[p] = participantFacts{
+				household: householdKey(p),
+				bearing:   bearingFromInstitute(rc.instituteCoords, p.GetCoords()),
+				point:     rc.solveDistances.pointIndex(p.GetCoords()),
+			}
 		}
 	}
 }
@@ -55,24 +63,32 @@ type routeMetrics struct {
 }
 
 func newRouteContext(distanceCalc distance.Lookup, instituteCoords models.Coordinates, mode RouteMode) routeContext {
+	solveDistances, _ := distanceCalc.(*solveDistanceLookup)
 	return routeContext{
 		distanceCalc:    distanceCalc,
+		solveDistances:  solveDistances,
 		instituteCoords: instituteCoords,
+		institutePoint:  solveDistances.pointIndex(instituteCoords),
 		mode:            normalizeRouteMode(mode),
 	}
 }
 
 func (rc routeContext) distanceValue(ctx context.Context, origin, destination models.Coordinates) (distance.DistanceResult, error) {
-	if lookup, ok := rc.distanceCalc.(interface {
-		distanceValue(context.Context, models.Coordinates, models.Coordinates) (distance.DistanceResult, error)
-	}); ok {
-		return lookup.distanceValue(ctx, origin, destination)
+	if rc.solveDistances != nil {
+		return rc.solveDistances.distanceValue(ctx, origin, destination)
 	}
 	result, err := rc.distanceCalc.GetDistance(ctx, origin, destination)
 	if err != nil {
 		return distance.DistanceResult{}, err
 	}
 	return *result, nil
+}
+
+func (rc routeContext) pointDistance(ctx context.Context, fromPoint, toPoint int, origin, destination models.Coordinates) (distance.DistanceResult, error) {
+	if fromPoint >= 0 && toPoint >= 0 {
+		return rc.solveDistances.distanceByIdx(ctx, fromPoint, toPoint, origin, destination)
+	}
+	return rc.distanceValue(ctx, origin, destination)
 }
 
 func (rc routeContext) origin(driver *models.Driver) models.Coordinates {

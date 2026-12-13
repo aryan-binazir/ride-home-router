@@ -52,36 +52,17 @@ func (h *Handler) HandlePlannerPicker(w http.ResponseWriter, r *http.Request) {
 	labels := parsePickerIDs(r.Form["label_ids"])
 	search := strings.TrimSpace(r.Form.Get("search"))
 	offset, _ := strconv.Atoi(r.Form.Get("offset"))
+	selectAll := r.Form.Get("select") == "all"
 	view := IndexPageView{PagedPickers: true, AssignedVehicles: map[int64]*models.OrganizationVehicle{}}
-	matchesLabel := func(id int64, memberships map[int64][]int64) bool {
-		if len(labels) == 0 {
-			return true
-		}
-		for _, label := range memberships[id] {
-			if slices.Contains(labels, label) {
-				return true
-			}
-		}
-		return false
-	}
 	if kind == "participants" {
-		people, err := h.DB.Participants().List(r.Context(), search)
-		if err != nil {
-			h.handleInternalError(w, r, err)
-			return
-		}
-		memberships, err := h.DB.Labels().ListLabelIDsForParticipants(r.Context())
-		if err != nil {
-			h.handleInternalError(w, r, err)
-			return
-		}
-		filtered := make([]models.Participant, 0, len(people))
-		for _, person := range people {
-			if matchesLabel(person.ID, memberships) {
-				filtered = append(filtered, person)
-				if r.Form.Get("select") == "all" {
-					selected[person.ID] = true
-				}
+		if selectAll {
+			matching, err := h.DB.Participants().ListIDs(r.Context(), search, labels)
+			if err != nil {
+				h.handleInternalError(w, r, err)
+				return
+			}
+			for _, id := range matching {
+				selected[id] = true
 			}
 		}
 		ids = selectedPickerIDs(selected)
@@ -89,46 +70,44 @@ func (h *Handler) HandlePlannerPicker(w http.ResponseWriter, r *http.Request) {
 			h.handleValidationErrorHTMX(w, r, routeSelectionLimitMessage("people"))
 			return
 		}
-		chosen, err := h.DB.Participants().GetByIDs(r.Context(), ids)
+		people, total, err := h.DB.Participants().ListPage(r.Context(), search, labels, rosterPageSize, offset)
 		if err != nil {
 			h.handleInternalError(w, r, err)
 			return
 		}
-		start, end, next, previous := pickerWindow(len(filtered), offset)
-		view.Participants = filtered[start:end]
-		view.ParticipantNext = next
-		view.PickerOffset = start
-		view.PickerPrevious = previous
-		view.ParticipantLabels = memberships
 		view.SelectedParticipants = map[int64]bool{}
-		visible := map[int64]bool{}
-		for _, person := range view.Participants {
-			visible[person.ID] = true
-		}
-		for _, person := range chosen {
-			view.SelectedParticipants[person.ID] = true
-			if !visible[person.ID] {
-				view.HiddenParticipants = append(view.HiddenParticipants, person.ID)
+		visible := make([]int64, len(people))
+		for i, person := range people {
+			visible[i] = person.ID
+			if selected[person.ID] {
+				view.SelectedParticipants[person.ID] = true
 			}
 		}
+		view.ParticipantLabels, err = h.DB.Labels().ListLabelIDsForParticipantIDs(r.Context(), visible)
+		if err != nil {
+			h.handleInternalError(w, r, err)
+			return
+		}
+		offPage, err := h.DB.Participants().GetByIDs(r.Context(), offPagePickerIDs(ids, visible))
+		if err != nil {
+			h.handleInternalError(w, r, err)
+			return
+		}
+		for _, person := range offPage {
+			view.SelectedParticipants[person.ID] = true
+			view.HiddenParticipants = append(view.HiddenParticipants, person.ID)
+		}
+		view.Participants = people
+		view.PickerOffset, _, view.ParticipantNext, view.PickerPrevious = pickerWindow(total, offset)
 	} else {
-		drivers, err := h.DB.Drivers().List(r.Context(), search)
-		if err != nil {
-			h.handleInternalError(w, r, err)
-			return
-		}
-		memberships, err := h.DB.Labels().ListLabelIDsForDrivers(r.Context())
-		if err != nil {
-			h.handleInternalError(w, r, err)
-			return
-		}
-		filtered := make([]models.Driver, 0, len(drivers))
-		for _, driver := range drivers {
-			if matchesLabel(driver.ID, memberships) {
-				filtered = append(filtered, driver)
-				if r.Form.Get("select") == "all" {
-					selected[driver.ID] = true
-				}
+		if selectAll {
+			matching, err := h.DB.Drivers().ListIDs(r.Context(), search, labels)
+			if err != nil {
+				h.handleInternalError(w, r, err)
+				return
+			}
+			for _, id := range matching {
+				selected[id] = true
 			}
 		}
 		ids = selectedPickerIDs(selected)
@@ -136,10 +115,31 @@ func (h *Handler) HandlePlannerPicker(w http.ResponseWriter, r *http.Request) {
 			h.handleValidationErrorHTMX(w, r, routeSelectionLimitMessage("people"))
 			return
 		}
-		chosen, err := h.DB.Drivers().GetByIDs(r.Context(), ids)
+		drivers, total, err := h.DB.Drivers().ListPage(r.Context(), search, labels, rosterPageSize, offset)
 		if err != nil {
 			h.handleInternalError(w, r, err)
 			return
+		}
+		view.SelectedDrivers = map[int64]bool{}
+		visible := make([]int64, len(drivers))
+		for i, driver := range drivers {
+			visible[i] = driver.ID
+			if selected[driver.ID] {
+				view.SelectedDrivers[driver.ID] = true
+			}
+		}
+		view.DriverLabels, err = h.DB.Labels().ListLabelIDsForDriverIDs(r.Context(), visible)
+		if err != nil {
+			h.handleInternalError(w, r, err)
+			return
+		}
+		view.HiddenDrivers, err = h.DB.Drivers().GetByIDs(r.Context(), offPagePickerIDs(ids, visible))
+		if err != nil {
+			h.handleInternalError(w, r, err)
+			return
+		}
+		for _, driver := range view.HiddenDrivers {
+			view.SelectedDrivers[driver.ID] = true
 		}
 		assignments, err := parseOrgVehicleAssignments(r.Form, ids)
 		if err != nil {
@@ -151,25 +151,15 @@ func (h *Handler) HandlePlannerPicker(w http.ResponseWriter, r *http.Request) {
 			h.handleInternalError(w, r, err)
 			return
 		}
-		start, end, next, previous := pickerWindow(len(filtered), offset)
-		view.Drivers = filtered[start:end]
-		view.DriverNext = next
-		view.PickerOffset = start
-		view.PickerPrevious = previous
-		view.DriverLabels = memberships
-		view.SelectedDrivers = map[int64]bool{}
-		visible := map[int64]bool{}
-		for _, driver := range view.Drivers {
-			visible[driver.ID] = true
-		}
-		for _, driver := range chosen {
-			view.SelectedDrivers[driver.ID] = true
-			if !visible[driver.ID] {
-				view.HiddenDrivers = append(view.HiddenDrivers, driver)
-			}
-		}
+		view.Drivers = drivers
+		view.PickerOffset, _, view.DriverNext, view.PickerPrevious = pickerWindow(total, offset)
 	}
 	h.renderTemplate(w, "index.html#planner_"+kind, view)
+}
+
+// offPagePickerIDs keeps the selected IDs the loaded page does not already show as live.
+func offPagePickerIDs(selected, visible []int64) []int64 {
+	return slices.DeleteFunc(slices.Clone(selected), func(id int64) bool { return slices.Contains(visible, id) })
 }
 
 func selectedPickerIDs(selected map[int64]bool) []int64 {

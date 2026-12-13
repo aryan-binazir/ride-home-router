@@ -92,3 +92,72 @@ func TestPersistentWorkerRecoversDelayedJobsWithoutLocalWake(t *testing.T) {
 		}
 	})
 }
+
+type queuedJobs struct {
+	database.ImportJobRepository
+	pending  int
+	rowsErr  error
+	claimed  []time.Time
+	finished []time.Time
+	releases int
+}
+
+func (j *queuedJobs) Claim(context.Context, string, time.Duration) (database.ImportJob, bool, error) {
+	if j.pending == 0 {
+		return database.ImportJob{}, false, nil
+	}
+	j.pending--
+	j.claimed = append(j.claimed, time.Now())
+	return database.ImportJob{SessionID: "queued", Rows: []int{0}, Attempts: maxGeocodeRounds + 1}, true, nil
+}
+
+func (j *queuedJobs) RowsByIndices(context.Context, string, []int) ([]database.ImportRow, error) {
+	return []database.ImportRow{{Index: 0, Data: []byte(`{"NeedsGeocoding":true}`)}}, j.rowsErr
+}
+
+func (j *queuedJobs) Finish(context.Context, database.ImportJob, []database.ImportRow, bool) error {
+	j.finished = append(j.finished, time.Now())
+	return nil
+}
+
+func (j *queuedJobs) Release(context.Context, database.ImportJob) error {
+	j.releases++
+	return nil
+}
+
+func TestPersistentWorkerClaimsNextJobWithoutPauseOrReleaseAfterFinish(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		jobs := &queuedJobs{pending: 3}
+		started := time.Now()
+		s := NewPersistentStore(t.Context(), nil, nil, idleRecords{}, jobs)
+		synctest.Wait()
+		s.Close()
+		if len(jobs.finished) != 3 {
+			t.Fatalf("jobs finished before the worker first slept = %d, want 3", len(jobs.finished))
+		}
+		for i, at := range jobs.finished {
+			if !at.Equal(started) {
+				t.Fatalf("job %d finished %s after start, want no pause", i, at.Sub(started))
+			}
+		}
+		if jobs.releases != 0 {
+			t.Fatalf("releases after successful finishes = %d, want 0", jobs.releases)
+		}
+	})
+}
+
+func TestPersistentWorkerPausesAndReleasesAfterFailedJob(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		jobs := &queuedJobs{pending: 2, rowsErr: errors.New("database temporarily unavailable")}
+		s := NewPersistentStore(t.Context(), nil, nil, idleRecords{}, jobs)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		s.Close()
+		if len(jobs.claimed) != 2 || jobs.releases != 2 || len(jobs.finished) != 0 {
+			t.Fatalf("claims = %d, releases = %d, finishes = %d, want 2, 2 and 0", len(jobs.claimed), jobs.releases, len(jobs.finished))
+		}
+		if pause := jobs.claimed[1].Sub(jobs.claimed[0]); pause <= 0 {
+			t.Fatalf("pause after a failed job = %s, want a delay before the next claim", pause)
+		}
+	})
+}

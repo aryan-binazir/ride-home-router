@@ -77,11 +77,13 @@ func (r *BalancedRouter) CalculateRoutes(ctx context.Context, req *RoutingReques
 	}
 	slog.Info("Prewarmed cache", "component", "timing", "duration", time.Since(prewarmStart))
 	rc := newRouteContext(distanceLookup, req.InstituteCoords, mode)
+	rc.driverPoints = make(map[*models.Driver]int, len(req.Drivers))
 
 	routes := make(map[int64]*balancedRoute)
 	driverIDs := make([]int64, 0, len(req.Drivers))
 	for i := range req.Drivers {
 		driver := &req.Drivers[i]
+		rc.driverPoints[driver] = distanceLookup.pointIndex(driver.GetCoords())
 		routes[driver.ID] = &balancedRoute{
 			driver: driver,
 			stops:  []*models.Participant{},

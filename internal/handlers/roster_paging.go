@@ -72,20 +72,36 @@ func (kind rosterKind[T, R]) rows(db database.DataStore, r *http.Request) ([]T, 
 }
 
 func (kind rosterKind[T, R]) page(db database.DataStore, r *http.Request) (rosterPage[T], error) {
-	rows, query, err := kind.rows(db, r)
+	query := rosterQuery(r, kind.plural)
+	var rows []T
+	var total int
+	var err error
+	if query.deleted {
+		rows, err = kind.repository(db).ListDeleted(r.Context())
+		total = len(rows)
+	} else {
+		rows, total, err = kind.repository(db).ListPage(r.Context(), query.search, nil, rosterPageSize, query.offset)
+	}
 	if err != nil {
 		return rosterPage[T]{}, err
+	}
+	start, end, page := query.window(total)
+	if query.deleted {
+		rows = rows[start:end]
 	}
 	labels, err := db.Labels().List(r.Context())
 	if err != nil {
 		return rosterPage[T]{}, err
 	}
-	labelIDs, err := kind.labelIDs(db.Labels(), r.Context())
+	ids := make([]int64, len(rows))
+	for i := range rows {
+		ids[i], _ = kind.identity(&rows[i])
+	}
+	labelIDs, err := kind.labelIDsOf(db.Labels(), r.Context(), ids)
 	if err != nil {
 		return rosterPage[T]{}, err
 	}
-	start, end, page := query.window(len(rows))
-	return rosterPage[T]{rows: rows[start:end], pagination: page, labels: labels, labelIDs: labelIDs}, nil
+	return rosterPage[T]{rows: rows, pagination: page, labels: labels, labelIDs: labelIDs}, nil
 }
 
 func (kind rosterKind[T, R]) listJSON(db database.DataStore, r *http.Request) (any, error) {

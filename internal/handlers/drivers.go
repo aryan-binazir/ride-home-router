@@ -27,6 +27,7 @@ var driverRoster = rosterKind[models.Driver, DriverResponse]{
 	repository: func(db database.DataStore) rosterRepository[models.Driver] { return db.Drivers() },
 	labels:     database.LabelRepository.ListLabelsForDriver,
 	labelIDs:   database.LabelRepository.ListLabelIDsForDrivers,
+	labelIDsOf: database.LabelRepository.ListLabelIDsForDriverIDs,
 	identity:   func(p *models.Driver) (int64, string) { return p.ID, p.Name },
 	create:     rosterEditor.createDriver,
 	update:     rosterEditor.updateDriver,

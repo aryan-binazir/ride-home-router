@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -101,5 +102,44 @@ func TestImportRowsByIndicesReturnsOnlyRequestedRows(t *testing.T) {
 	cancel()
 	if _, err := db.ImportJobs().RowsByIndices(canceled, "subset", []int{0}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation: %v", err)
+	}
+}
+
+func TestStageImportPreservesJobAddressesAndRowIndices(t *testing.T) {
+	db := postgrestest.Open(t)
+	ctx := t.Context()
+	if err := db.Workflows().Create(ctx, "import", "staged-jobs", []byte(`{}`), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	rows := make([]database.ImportRow, 6)
+	for i := range rows {
+		rows[i] = database.ImportRow{Index: i, Data: []byte(`{}`)}
+	}
+	want := []database.ImportJob{
+		{Index: 0, Address: "O'Brien \"Flat 2\", 12\\3 Rue de l'Église, {1,2} [3] <b>&</b> \\u0041 東京都 🚲\ttab\nline end", Rows: []int{5, 0, 2}},
+		{Index: 1, Address: "Single", Rows: []int{1}},
+		{Index: 2, Address: "", Rows: []int{}},
+		{Index: 7, Address: "NULL", Rows: []int{4, 3}},
+	}
+	err := db.Workflows().Transact(ctx, "import", "staged-jobs", time.Hour, func(_ *database.WorkflowRecord, w database.WorkflowWrites) error {
+		return w.StageImport(ctx, "staged-jobs", rows, want)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, total, err := db.ImportJobs().Progress(ctx, "staged-jobs"); err != nil || done != 0 || total != len(want) {
+		t.Fatalf("progress=%d/%d err=%v", done, total, err)
+	}
+	for _, job := range want {
+		got, ok, err := db.ImportJobs().Claim(ctx, "claim", time.Minute)
+		if err != nil || !ok {
+			t.Fatalf("claim job %d: %v %v", job.Index, ok, err)
+		}
+		if got.SessionID != "staged-jobs" || got.Index != job.Index || got.Address != job.Address || !slices.Equal(got.Rows, job.Rows) || got.Rows == nil {
+			t.Fatalf("staged job = %#v, want %#v", got, job)
+		}
+	}
+	if _, ok, err := db.ImportJobs().Claim(ctx, "claim", time.Minute); err != nil || ok {
+		t.Fatalf("extra job claimed: %v %v", ok, err)
 	}
 }

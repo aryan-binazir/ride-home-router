@@ -2,12 +2,15 @@ package postgres_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/aryan-binazir/ride-home-router/internal/database"
 	"github.com/aryan-binazir/ride-home-router/internal/models"
 	"github.com/aryan-binazir/ride-home-router/internal/postgres/postgrestest"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestEventRepositoryListAndSummaries(t *testing.T) {
@@ -138,5 +141,95 @@ func TestEventRepositoryPreservesLegacySnapshotVersion(t *testing.T) {
 	}
 	if len(routes) != 1 || routes[0].SnapshotVersion != 1 || routes[0].MetricsComplete || len(routes[0].Stops) != 0 {
 		t.Fatalf("routes = %#v, want legacy v1 snapshot with incomplete metrics", routes)
+	}
+}
+
+func TestEventRepositoryKeepsEveryStopOnItsOwnRoute(t *testing.T) {
+	url := postgrestest.DatabaseURL(t)
+	store := postgrestest.OpenURL(t, url)
+	ctx := context.Background()
+
+	stop := func(order int, participantID int64, addressName string, meters float64) models.EventRouteStop {
+		return models.EventRouteStop{
+			Order: order, ParticipantID: participantID, ParticipantName: "Passenger", ParticipantAddress: "1 Rider Road",
+			ParticipantAddressName: addressName, DistanceFromPrevMeters: meters, CumulativeDistanceMeters: meters + 0.1,
+			DurationFromPrevSecs: meters / 7, CumulativeDurationSecs: meters / 3,
+		}
+	}
+	// Route order repeats and arrives unsorted, so only the generated ids keep saved routes in the order given.
+	routes := []models.EventRoute{
+		{
+			RouteOrder: 1, DriverID: 1, DriverName: "Driver", DriverAddress: "1 Driver Way", DriverAddressName: "North Lot",
+			EffectiveCapacity: 4, OrgVehicleID: 3, OrgVehicleName: "Van A",
+			TotalDropoffDistanceMeters: 1700.25, DistanceToDriverHomeMeters: 600.5, TotalDistanceMeters: 2300.75,
+			BaselineDurationSecs: 900.125, RouteDurationSecs: 1200.375, DetourSecs: 300.25, Mode: "pickup",
+			DriverHandoff: "driver one", ParentHandoff: "parent one",
+			Stops: []models.EventRouteStop{stop(2, 9, "South Dorm", 30), stop(0, 7, "", 10), stop(1, 8, "Rider Hall", 20)},
+		},
+		{
+			RouteOrder: 0, DriverID: 1, DriverName: "Driver", DriverAddress: "1 Driver Way",
+			OrgVehicleName: "Dropped without a vehicle id", Mode: "pickup", SnapshotVersion: 1,
+		},
+		{
+			RouteOrder: 1, DriverID: 1, DriverName: "Driver", DriverAddress: "1 Driver Way", DriverAddressName: "North Lot",
+			EffectiveCapacity: 4, OrgVehicleID: 5, Mode: "pickup", SnapshotVersion: 1, MetricsComplete: true,
+			DriverHandoff: "driver three",
+			Stops:         []models.EventRouteStop{stop(0, 7, "", 10)},
+		},
+		{
+			RouteOrder: 0, DriverID: 2, DriverName: "Driver", DriverAddress: "1 Driver Way",
+			EffectiveCapacity: 2, Mode: "pickup", SnapshotVersion: 2, ParentHandoff: "parent four",
+			Stops: []models.EventRouteStop{stop(0, 8, "Rider Hall", 20), stop(1, 7, "South Dorm", 40)},
+		},
+	}
+
+	created, err := store.Events().Create(ctx, &models.Event{EventDate: time.Now(), Mode: "pickup"}, routes, nil)
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	_, got, _, err := store.Events().GetByID(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetByID() error = %v", err)
+	}
+
+	want := []models.EventRoute{routes[1], routes[3], routes[0], routes[2]}
+	want[0].OrgVehicleName, want[0].Stops = "", []models.EventRouteStop{}
+	want[1].MetricsComplete = true
+	want[2].SnapshotVersion, want[2].MetricsComplete = 2, true
+	want[2].Stops = []models.EventRouteStop{routes[0].Stops[1], routes[0].Stops[2], routes[0].Stops[0]}
+	if len(got) != len(want) {
+		t.Fatalf("routes = %#v, want %d", got, len(want))
+	}
+	for i := range got {
+		if got[i].EventID != created.ID {
+			t.Fatalf("route %d belongs to event %d, want %d", i, got[i].EventID, created.ID)
+		}
+		for j := range got[i].Stops {
+			if got[i].Stops[j].EventRouteID != got[i].ID {
+				t.Fatalf("route %d stop %d belongs to route id %d, want %d", i, j, got[i].Stops[j].EventRouteID, got[i].ID)
+			}
+			got[i].Stops[j].ID, got[i].Stops[j].EventRouteID = 0, 0
+		}
+		got[i].ID, got[i].EventID = 0, 0
+		if !reflect.DeepEqual(got[i], want[i]) {
+			t.Fatalf("route %d = %#v\nwant %#v", i, got[i], want[i])
+		}
+	}
+
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	var addressNames, vehicleIDs, vehicleNames, emptyVehicleNames, stopAddressNames int
+	if err := conn.QueryRow(ctx, `SELECT count(driver_address_name), count(org_vehicle_id), count(org_vehicle_name),
+		count(*) FILTER (WHERE org_vehicle_name = ''),
+		(SELECT count(participant_address_name) FROM event_route_stops) FROM event_routes`).Scan(
+		&addressNames, &vehicleIDs, &vehicleNames, &emptyVehicleNames, &stopAddressNames); err != nil {
+		t.Fatal(err)
+	}
+	if addressNames != 2 || vehicleIDs != 2 || vehicleNames != 2 || emptyVehicleNames != 1 || stopAddressNames != 4 {
+		t.Fatalf("stored non-null address names/vehicle ids/vehicle names/empty vehicle names/stop address names = %d/%d/%d/%d/%d, want 2/2/2/1/4",
+			addressNames, vehicleIDs, vehicleNames, emptyVehicleNames, stopAddressNames)
 	}
 }

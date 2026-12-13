@@ -184,6 +184,14 @@ func (r *labelRepository) ListLabelIDsForDrivers(ctx context.Context) (map[int64
 	return r.listLabelIDsForOwners(ctx, driverLabels)
 }
 
+func (r *labelRepository) ListLabelIDsForParticipantIDs(ctx context.Context, participantIDs []int64) (map[int64][]int64, error) {
+	return r.listLabelIDsForOwnerIDs(ctx, participantLabels, participantIDs)
+}
+
+func (r *labelRepository) ListLabelIDsForDriverIDs(ctx context.Context, driverIDs []int64) (map[int64][]int64, error) {
+	return r.listLabelIDsForOwnerIDs(ctx, driverLabels, driverIDs)
+}
+
 func (r *labelRepository) listLabelsForOwner(ctx context.Context, m membershipTable, ownerID int64) ([]models.Label, error) {
 	table, ownerColumn, _ := m.identifiers()
 	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`
@@ -321,6 +329,22 @@ func (r *labelRepository) listLabelIDsForOwners(ctx context.Context, m membershi
 	if err != nil {
 		return nil, fmt.Errorf("failed to query label IDs: %w", err)
 	}
+	return collectLabelIDs(rows)
+}
+
+func (r *labelRepository) listLabelIDsForOwnerIDs(ctx context.Context, m membershipTable, ownerIDs []int64) (map[int64][]int64, error) {
+	if len(ownerIDs) == 0 {
+		return map[int64][]int64{}, nil
+	}
+	table, ownerColumn, _ := m.identifiers()
+	rows, err := r.db.QueryContext(ctx, fmt.Sprintf(`SELECT %s, label_id FROM %s WHERE %s = ANY($1) ORDER BY %s, label_id`, ownerColumn, table, ownerColumn, ownerColumn), ownerIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query label IDs: %w", err)
+	}
+	return collectLabelIDs(rows)
+}
+
+func collectLabelIDs(rows *sql.Rows) (map[int64][]int64, error) {
 	defer func() { _ = rows.Close() }()
 
 	result := make(map[int64][]int64)

@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -94,6 +97,57 @@ func TestRosterReadPagingAndJSONPolicy(t *testing.T) {
 			list(empty, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/"+kind+"?search=absent", nil))
 			if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), `"`+kind+`":[]`) || !strings.Contains(empty.Body.String(), `"total":0`) {
 				t.Fatalf("empty JSON shape = %d %s", empty.Code, empty.Body.String())
+			}
+		})
+	}
+}
+
+func TestRosterPagesKeepEqualNamesInOneOrderAndLabelVisibleRows(t *testing.T) {
+	for _, kind := range []string{"participants", "drivers"} {
+		t.Run(kind, func(t *testing.T) {
+			h, store := newTestManagementHandler(t)
+			var ids []int64
+			for i := range 52 {
+				ids = append(ids, seedRosterReadPerson(t, store, kind, "Twin", fmt.Sprintf("%d Twin Street", i)))
+			}
+			label, err := store.Labels().Create(t.Context(), &models.Label{Name: "Chip label"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			labelled := []int64{ids[0], ids[2], ids[51]}
+			remove, restore := store.Participants().Delete, store.Participants().Restore
+			if kind == "participants" {
+				err = store.Labels().AddLabelToParticipants(t.Context(), label.ID, labelled)
+			} else {
+				err = store.Labels().AddLabelToDrivers(t.Context(), label.ID, labelled)
+				remove, restore = store.Drivers().Delete, store.Drivers().Restore
+			}
+			// Restoring a row rewrites it at the end of the table, so only an explicit tie-break keeps it second.
+			if err := errors.Join(err, remove(t.Context(), ids[2]), remove(t.Context(), ids[1]), restore(t.Context(), ids[1])); err != nil {
+				t.Fatal(err)
+			}
+			list := h.HandleListParticipants
+			if kind == "drivers" {
+				list = h.HandleListDrivers
+			}
+			row := regexp.MustCompile(`<tr id="` + strings.TrimSuffix(kind, "s") + `-(\d+)"`)
+			var shown []int64
+			for _, offset := range []string{"0", "50"} {
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/"+kind+"?search=twin&offset="+offset, nil)
+				req.Header.Set("HX-Request", "true")
+				response := httptest.NewRecorder()
+				list(response, req)
+				body := response.Body.String()
+				for _, match := range row.FindAllStringSubmatch(body, -1) {
+					id, _ := strconv.ParseInt(match[1], 10, 64)
+					shown = append(shown, id)
+				}
+				if response.Code != http.StatusOK || strings.Count(body, "Chip label") != 1 || strings.Count(body, fmt.Sprintf(`data-labels="%d"`, label.ID)) != 1 {
+					t.Fatalf("offset=%s: status=%d, want exactly one labelled row", offset, response.Code)
+				}
+			}
+			if want := append(slices.Clone(ids[:2]), ids[3:]...); !slices.Equal(shown, want) {
+				t.Fatalf("pages showed %v; want each live row once in ID order %v", shown, want)
 			}
 		})
 	}

@@ -27,6 +27,7 @@ var participantRoster = rosterKind[models.Participant, ParticipantResponse]{
 	repository: func(db database.DataStore) rosterRepository[models.Participant] { return db.Participants() },
 	labels:     database.LabelRepository.ListLabelsForParticipant,
 	labelIDs:   database.LabelRepository.ListLabelIDsForParticipants,
+	labelIDsOf: database.LabelRepository.ListLabelIDsForParticipantIDs,
 	identity:   func(p *models.Participant) (int64, string) { return p.ID, p.Name },
 	create: func(e rosterEditor, ctx context.Context, edit rosterEdit) (*models.Participant, error) {
 		return e.createParticipant(ctx, edit.participantEdit)
