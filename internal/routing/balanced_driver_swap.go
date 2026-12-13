@@ -51,11 +51,11 @@ func optimizeDriverAssignments(ctx context.Context, rc routeContext, routes map[
 					continue
 				}
 				evaluations++
-				firstM, err := rc.evaluateRouteObjective(ctx, firstRoute.driver, secondRoute.stops)
+				firstM, err := rc.evaluateRouteObjective(ctx, firstRoute.driver, secondRoute.stops, routeMetrics[secondDriverID].corridorSpread)
 				if err != nil {
 					return swaps, err
 				}
-				secondM, err := rc.evaluateRouteObjective(ctx, secondRoute.driver, firstRoute.stops)
+				secondM, err := rc.evaluateRouteObjective(ctx, secondRoute.driver, firstRoute.stops, routeMetrics[firstDriverID].corridorSpread)
 				if err != nil {
 					return swaps, err
 				}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/aryan-binazir/ride-home-router/internal/distance"
@@ -214,6 +215,52 @@ func TestBalancedRouter_LargeHouseholdStaysTogetherWhenAnyVehicleFits(t *testing
 	}
 	if result.Routes[0].Driver.ID != 2 {
 		t.Fatalf("household assigned to driver %d, want large-capacity driver 2", result.Routes[0].Driver.ID)
+	}
+}
+
+func TestCoalesceHouseholdStops_GroupsHouseholdsInFirstSeenOrder(t *testing.T) {
+	sequence := func(from, to int) []int {
+		var households []int
+		for household := from; household <= to; household++ {
+			households = append(households, household)
+		}
+		return households
+	}
+	for name, households := range map[string][]int{
+		"already together":                    {1, 1, 2, 3, 3},
+		"split household":                     {1, 2, 1, 3, 2},
+		"sixteen households together":         append(sequence(1, 16), 16),
+		"seventeen households together":       sequence(1, 17),
+		"split after seventeen other blocks":  append(sequence(1, 18), 1),
+		"split within the first few of many":  append([]int{1, 2, 1}, sequence(3, 20)...),
+		"single stop":                         {1},
+		"one household":                       {1, 1, 1},
+		"same household at both ends of many": append(append([]int{1}, sequence(2, 16)...), 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			stops := make([]*models.Participant, len(households))
+			var want []int64
+			for i, household := range households {
+				stops[i] = &models.Participant{ID: int64(i), Address: fmt.Sprintf("%d Shared Street", household)}
+				if slices.Index(households, household) == i {
+					for j, other := range households {
+						if other == household {
+							want = append(want, int64(j))
+						}
+					}
+				}
+			}
+
+			coalesced := newRouteContext(stableDistanceCalculator{}, models.Coordinates{}, RouteModeDropoff).coalesceHouseholdStops(stops)
+
+			got := make([]int64, len(coalesced))
+			for i, stop := range coalesced {
+				got[i] = stop.ID
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("coalesced stop order = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

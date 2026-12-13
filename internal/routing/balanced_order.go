@@ -9,100 +9,95 @@ import (
 )
 
 func (rc routeContext) optimizeRouteOrders(ctx context.Context, routes map[int64]*balancedRoute, driverIDs []int64) error {
-	_, err := rc.optimizeRouteOrdersWith(ctx, routes, driverIDs, true)
-	return err
+	drivers := make([]*models.Driver, len(driverIDs))
+	affected := make([]int, len(driverIDs))
+	stops := make([][]*models.Participant, len(driverIDs))
+	for i, driverID := range driverIDs {
+		drivers[i], affected[i], stops[i] = routes[driverID].driver, i, routes[driverID].stops
+	}
+	if _, err := rc.optimizeStopsForSolution(ctx, drivers, make([]routeObjectiveMetrics, len(driverIDs)), affected, stops, true); err != nil {
+		return err
+	}
+	for i, driverID := range driverIDs {
+		routes[driverID].stops = stops[i]
+	}
+	return nil
 }
 
-func (rc routeContext) optimizeRouteOrdersWith(ctx context.Context, routes map[int64]*balancedRoute, driverIDs []int64, relocations bool) (solutionScore, error) {
-	routeMetrics := make(map[int64]routeObjectiveMetrics, len(driverIDs))
-	candidateStops := make(map[int64][]*models.Participant, len(driverIDs))
-	for _, driverID := range driverIDs {
-		route := routes[driverID]
-		stops := rc.coalesceHouseholdStops(route.stops)
-		metrics, err := rc.evaluateRouteObjective(ctx, route.driver, stops)
-		if err != nil {
-			return solutionScore{}, err
-		}
-		routeMetrics[driverID] = metrics
-		candidateStops[driverID] = stops
-	}
+const (
+	maxRelocationEvaluations = 10000
+	// Adding the same float64 terms in another order moves the total by less
+	// than this fraction of their combined magnitude for each term added.
+	summationOrderSlack = 1e-15
+)
 
-	optimizedStops, score, err := rc.optimizeStopsForSolution(ctx, routes, routeMetrics, candidateStops, driverIDs, relocations)
-	if err != nil {
-		return solutionScore{}, err
-	}
-	for _, driverID := range driverIDs {
-		routes[driverID].stops = optimizedStops[driverID]
-	}
-	return score, nil
-}
-
-const maxRelocationEvaluations = 10000
-
+// optimizeStopsForSolution reorders the stops of the affected drivers in place
+// and returns the score of the resulting solution. drivers and base follow the
+// solution's driver order. affected lists ascending positions in that order and
+// stops holds their routes. base is only read, and its entries at the affected
+// positions are ignored.
 func (rc routeContext) optimizeStopsForSolution(
 	ctx context.Context,
-	routes map[int64]*balancedRoute,
-	baseMetrics map[int64]routeObjectiveMetrics,
-	changedStops map[int64][]*models.Participant,
-	driverIDs []int64,
+	drivers []*models.Driver,
+	base []routeObjectiveMetrics,
+	affected []int,
+	stops [][]*models.Participant,
 	relocations bool,
-) (map[int64][]*models.Participant, solutionScore, error) {
+) (solutionScore, error) {
 	relocationEvaluations := 0
-	currentStops := make(map[int64][]*models.Participant, len(changedStops))
-	currentMetrics := make([]routeObjectiveMetrics, len(driverIDs))
-	for i, id := range driverIDs {
-		currentMetrics[i] = baseMetrics[id]
-	}
-	for driverID, stops := range changedStops {
+	var currentBuffer [2]routeObjectiveMetrics
+	current := currentBuffer[:0]
+	for k, index := range affected {
 		select {
 		case <-ctx.Done():
-			return nil, solutionScore{}, ctx.Err()
+			return solutionScore{}, ctx.Err()
 		default:
 		}
 
-		stops = rc.coalesceHouseholdStops(stops)
-		metrics, err := rc.evaluateRouteObjective(ctx, routes[driverID].driver, stops)
+		stops[k] = rc.coalesceHouseholdStops(stops[k])
+		metrics, err := rc.evaluateRouteObjective(ctx, drivers[index], stops[k])
 		if err != nil {
-			return nil, solutionScore{}, err
+			return solutionScore{}, err
 		}
-		currentStops[driverID] = stops
-		currentMetrics[slices.Index(driverIDs, driverID)] = metrics
+		current = append(current, metrics)
 	}
 
-	currentScore := scoreOrderedSolution(currentMetrics)
+	unaffected := orderTotals{detour: math.Inf(-1)}
+	next := 0
+	for i := range base {
+		if next < len(affected) && affected[next] == i {
+			next++
+			continue
+		}
+		unaffected.add(&base[i])
+	}
+
+	currentScore := scoreOrderedSolution(base, affected, current)
+	var blocksBuffer, candidateBlocksBuffer [16]householdBlock
+	var candidateStopsBuffer [16]*models.Participant
+	blocks, candidateBlocks, candidateStops := blocksBuffer[:0], candidateBlocksBuffer[:0], candidateStopsBuffer[:0]
 	const maxOrderIterations = 50
 	for range maxOrderIterations {
 		select {
 		case <-ctx.Done():
-			return nil, solutionScore{}, ctx.Err()
+			return solutionScore{}, ctx.Err()
 		default:
 		}
 
-		bestDriverID := int64(0)
-		bestDriverIndex := 0
+		bestPosition := 0
 		var bestStops []*models.Participant
 		var bestMetrics routeObjectiveMetrics
 		bestScore := currentScore
 		found := false
 
-		for driverIndex, driverID := range driverIDs {
-			stops, affected := currentStops[driverID]
-			if !affected {
-				continue
-			}
-			blocks := rc.routeHouseholdBlocks(stops)
-			candidateBlocks := make([]householdBlock, len(blocks))
-			candidateStops := make([]*models.Participant, 0, len(stops))
-			otherLatest, otherDetour := 0.0, math.Inf(-1)
-			prefixCompletion, prefixDuration := 0.0, 0.0
-			for i, metrics := range currentMetrics {
-				if i < driverIndex && metrics.used {
-					prefixCompletion += metrics.aggregateParticipantCompletion
-					prefixDuration += metrics.driveDuration
-				}
-				if i != driverIndex && metrics.used {
-					otherLatest = max(otherLatest, metrics.latestParticipantCompletion)
-					otherDetour = max(otherDetour, metrics.driverDetour)
+		for k, index := range affected {
+			routeStops := stops[k]
+			blocks = rc.appendRouteHouseholdBlocks(blocks[:0], routeStops)
+			candidateBlocks = append(candidateBlocks[:0], blocks...)
+			others := unaffected
+			for j := range current {
+				if j != k {
+					others.add(&current[j])
 				}
 			}
 			consider := func() error {
@@ -113,41 +108,48 @@ func (rc routeContext) optimizeStopsForSolution(
 				}
 				candidateStops = candidateStops[:0]
 				for _, block := range candidateBlocks {
-					candidateStops = append(candidateStops, stops[block.start:block.end]...)
+					candidateStops = append(candidateStops, routeStops[block.start:block.end]...)
 				}
-				candidateMetrics, err := rc.evaluateRouteObjective(ctx, routes[driverID].driver, candidateStops, currentMetrics[driverIndex].corridorSpread)
+				candidateMetrics, err := rc.evaluateRouteObjective(ctx, drivers[index], candidateStops, current[k].corridorSpread)
 				if err != nil {
 					return err
 				}
 
 				prefix := currentScore
-				prefix.latestParticipantCompletion = max(otherLatest, candidateMetrics.latestParticipantCompletion)
-				prefix.maxDriverDetour = max(otherDetour, candidateMetrics.driverDetour)
-				if better, decided := prefix.comparePrefix(currentScore); decided && !better {
+				prefix.latestParticipantCompletion = max(others.latest, candidateMetrics.latestParticipantCompletion)
+				prefix.maxDriverDetour = max(others.detour, candidateMetrics.driverDetour)
+				beatsCurrent, decided := prefix.comparePrefix(currentScore)
+				if decided && !beatsCurrent {
 					return nil
 				}
 				if found {
-					if better, decided := prefix.comparePrefix(bestScore); decided && !better {
+					if beatsBest, decided := prefix.comparePrefix(bestScore); decided && !beatsBest {
 						return nil
 					}
 				}
-				previousMetrics := currentMetrics[driverIndex]
-				currentMetrics[driverIndex] = candidateMetrics
-				candidateScore := prefix
-				candidateScore.aggregateParticipantCompletion = prefixCompletion
-				candidateScore.aggregateDriveDuration = prefixDuration
-				for _, metrics := range currentMetrics[driverIndex:] {
-					if metrics.used {
-						candidateScore.aggregateParticipantCompletion += metrics.aggregateParticipantCompletion
-						candidateScore.aggregateDriveDuration += metrics.driveDuration
+				if !decided {
+					// These totals add the score's terms in another order, so
+					// they may differ from it in the last bits. They reject a
+					// candidate only when it loses to the current solution by
+					// more than that; the rest are scored exactly below.
+					slack := summationOrderSlack * float64(len(base)) *
+						(others.magnitude + math.Abs(candidateMetrics.aggregateParticipantCompletion) + math.Abs(candidateMetrics.driveDuration))
+					completionAtLeast := others.completion + candidateMetrics.aggregateParticipantCompletion - slack
+					durationAtLeast := others.duration + candidateMetrics.driveDuration - slack
+					if completionAtLeast > currentScore.aggregateParticipantCompletion+scoreImprovementEpsilon ||
+						completionAtLeast >= currentScore.aggregateParticipantCompletion-scoreImprovementEpsilon &&
+							durationAtLeast >= currentScore.aggregateDriveDuration-scoreImprovementEpsilon {
+						return nil
 					}
 				}
-				currentMetrics[driverIndex] = previousMetrics
+				previousMetrics := current[k]
+				current[k] = candidateMetrics
+				candidateScore := scoreOrderedSolution(base, affected, current)
+				current[k] = previousMetrics
 				if !candidateScore.betterThan(currentScore) || found && !candidateScore.betterThan(bestScore) {
 					return nil
 				}
-				bestDriverID = driverID
-				bestDriverIndex = driverIndex
+				bestPosition = k
 				bestStops = slices.Clone(candidateStops)
 				bestMetrics = candidateMetrics
 				bestScore = candidateScore
@@ -159,7 +161,7 @@ func (rc routeContext) optimizeStopsForSolution(
 					copy(candidateBlocks, blocks)
 					slices.Reverse(candidateBlocks[i:j])
 					if err := consider(); err != nil {
-						return nil, solutionScore{}, err
+						return solutionScore{}, err
 					}
 				}
 			}
@@ -173,11 +175,11 @@ func (rc routeContext) optimizeStopsForSolution(
 					}
 					relocationEvaluations++
 					candidateBlocks = candidateBlocks[:0]
-					for k, block := range blocks {
-						if k == to {
+					for position, block := range blocks {
+						if position == to {
 							candidateBlocks = append(candidateBlocks, blocks[from])
 						}
-						if k != from {
+						if position != from {
 							candidateBlocks = append(candidateBlocks, block)
 						}
 					}
@@ -185,21 +187,37 @@ func (rc routeContext) optimizeStopsForSolution(
 						candidateBlocks = append(candidateBlocks, blocks[from])
 					}
 					if err := consider(); err != nil {
-						return nil, solutionScore{}, err
+						return solutionScore{}, err
 					}
 				}
 			}
 		}
 
 		if !found {
-			return currentStops, currentScore, nil
+			return currentScore, nil
 		}
-		currentStops[bestDriverID] = bestStops
-		currentMetrics[bestDriverIndex] = bestMetrics
+		stops[bestPosition] = bestStops
+		current[bestPosition] = bestMetrics
 		currentScore = bestScore
 	}
 
-	return currentStops, currentScore, nil
+	return currentScore, nil
+}
+
+// orderTotals sums up the routes that a candidate stop order leaves as they are.
+type orderTotals struct {
+	latest, detour, completion, duration, magnitude float64
+}
+
+func (totals *orderTotals) add(metrics *routeObjectiveMetrics) {
+	if !metrics.used {
+		return
+	}
+	totals.latest = max(totals.latest, metrics.latestParticipantCompletion)
+	totals.detour = max(totals.detour, metrics.driverDetour)
+	totals.completion += metrics.aggregateParticipantCompletion
+	totals.duration += metrics.driveDuration
+	totals.magnitude += math.Abs(metrics.aggregateParticipantCompletion) + math.Abs(metrics.driveDuration)
 }
 
 func blockRelocationAlreadyTried(from, to int) bool {

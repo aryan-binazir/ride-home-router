@@ -154,8 +154,10 @@ func (rc routeContext) routeHouseholdBlocks(stops []*models.Participant) []house
 	if len(stops) == 0 {
 		return nil
 	}
+	return rc.appendRouteHouseholdBlocks(make([]householdBlock, 0, len(stops)), stops)
+}
 
-	blocks := make([]householdBlock, 0, len(stops))
+func (rc routeContext) appendRouteHouseholdBlocks(blocks []householdBlock, stops []*models.Participant) []householdBlock {
 	start := 0
 	for i := 1; i <= len(stops); i++ {
 		if i == len(stops) || rc.householdKey(stops[start]) != rc.householdKey(stops[i]) {
@@ -163,7 +165,6 @@ func (rc routeContext) routeHouseholdBlocks(stops []*models.Participant) []house
 			start = i
 		}
 	}
-
 	return blocks
 }
 
@@ -184,6 +185,26 @@ func (rc routeContext) householdBoundaryPositions(stops []*models.Participant) [
 
 func (rc routeContext) coalesceHouseholdStops(stops []*models.Participant) []*models.Participant {
 	if len(stops) < 2 {
+		return stops
+	}
+
+	// Most routes already keep each household together, which this scan
+	// settles without building the groups.
+	var blockKeys [16]string
+	seen := blockKeys[:0]
+	contiguous := true
+	for i, stop := range stops {
+		key := rc.householdKey(stop)
+		if i > 0 && key == seen[len(seen)-1] {
+			continue
+		}
+		if len(seen) == len(blockKeys) || slices.Contains(seen, key) {
+			contiguous = false
+			break
+		}
+		seen = append(seen, key)
+	}
+	if contiguous {
 		return stops
 	}
 
