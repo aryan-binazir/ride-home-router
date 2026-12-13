@@ -19,7 +19,7 @@ import (
 
 	"github.com/aryan-binazir/ride-home-router/internal/access"
 
-	jose "github.com/go-jose/go-jose/v3"
+	jose "github.com/go-jose/go-jose/v4"
 )
 
 const (

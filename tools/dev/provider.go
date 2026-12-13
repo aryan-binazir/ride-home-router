@@ -16,7 +16,7 @@ import (
 
 	"github.com/aryan-binazir/ride-home-router/internal/access"
 
-	jose "github.com/go-jose/go-jose/v3"
+	jose "github.com/go-jose/go-jose/v4"
 )
 
 type provider struct {
@@ -126,7 +126,7 @@ func (p *provider) browser(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		signed, err := jose.ParseSigned(cookie.Value)
+		signed, err := jose.ParseSigned(cookie.Value, []jose.SignatureAlgorithm{jose.RS256})
 		if err != nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
