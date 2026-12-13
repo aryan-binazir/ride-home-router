@@ -418,7 +418,11 @@ func (s *Store) durableWorker(ctx context.Context) {
 				slog.Error("Process job", "component", "import", "error", fmt.Sprint(err))
 			}
 			delay = activeInterval
-			timer.Reset(delay)
+			if err == nil {
+				timer.Reset(0)
+			} else {
+				timer.Reset(delay)
+			}
 		} else {
 			timer.Reset(delay)
 			delay = min(delay*2, geocoderIdleInterval)
@@ -429,7 +433,11 @@ func (s *Store) durableWorker(ctx context.Context) {
 const maxGeocodeRounds = 3
 
 func (s *Store) processJob(ctx context.Context, job database.ImportJob) error {
+	finished := false
 	defer func() {
+		if finished {
+			return
+		}
 		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 		if err := s.durableJobs.Release(releaseCtx, job); err != nil {
@@ -503,5 +511,7 @@ func (s *Store) processJob(ctx context.Context, job database.ImportJob) error {
 		}
 		updated = append(updated, database.ImportRow{Index: index, Data: data})
 	}
-	return s.durableJobs.Finish(persistCtx, job, updated, failed)
+	err = s.durableJobs.Finish(persistCtx, job, updated, failed)
+	finished = err == nil
+	return err
 }
