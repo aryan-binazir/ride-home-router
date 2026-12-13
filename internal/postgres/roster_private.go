@@ -23,8 +23,8 @@ type rosterPrivate struct {
 
 // rosterPrivateTable holds one roster table's sealing queries as literals, so no SQL is assembled at run time.
 type rosterPrivateTable struct {
-	name, purpose                 string
-	read, store, clear, readBatch string
+	name, purpose                string
+	store, storeBatch, readBatch string
 }
 
 const rosterPrivateColumns = `address, COALESCE(address_name, ''), matched_address, lat, lng`
@@ -32,17 +32,15 @@ const rosterPrivateColumns = `address, COALESCE(address_name, ''), matched_addre
 var (
 	participantPrivate = rosterPrivateTable{
 		name: "participants", purpose: "participant_private",
-		read:      `SELECT ` + rosterPrivateColumns + ` FROM participants WHERE id = $1`,
-		store:     `UPDATE participants SET private_enc = $1 WHERE id = $2`,
-		clear:     `UPDATE participants SET private_enc = NULL WHERE id = $1 AND private_enc IS NOT NULL`,
-		readBatch: `SELECT id, ` + rosterPrivateColumns + `, private_enc FROM participants WHERE id > $1 ORDER BY id LIMIT $2 FOR UPDATE`,
+		store:      `UPDATE participants SET private_enc = $1 WHERE id = $2`,
+		storeBatch: `UPDATE participants AS t SET private_enc = v.enc FROM unnest($1::bigint[], $2::text[]) AS v(id, enc) WHERE t.id = v.id`,
+		readBatch:  `SELECT id, ` + rosterPrivateColumns + `, private_enc FROM participants WHERE id > $1 ORDER BY id LIMIT $2 FOR UPDATE`,
 	}
 	driverPrivate = rosterPrivateTable{
 		name: "drivers", purpose: "driver_private",
-		read:      `SELECT ` + rosterPrivateColumns + ` FROM drivers WHERE id = $1`,
-		store:     `UPDATE drivers SET private_enc = $1 WHERE id = $2`,
-		clear:     `UPDATE drivers SET private_enc = NULL WHERE id = $1 AND private_enc IS NOT NULL`,
-		readBatch: `SELECT id, ` + rosterPrivateColumns + `, private_enc FROM drivers WHERE id > $1 ORDER BY id LIMIT $2 FOR UPDATE`,
+		store:      `UPDATE drivers SET private_enc = $1 WHERE id = $2`,
+		storeBatch: `UPDATE drivers AS t SET private_enc = v.enc FROM unnest($1::bigint[], $2::text[]) AS v(id, enc) WHERE t.id = v.id`,
+		readBatch:  `SELECT id, ` + rosterPrivateColumns + `, private_enc FROM drivers WHERE id > $1 ORDER BY id LIMIT $2 FOR UPDATE`,
 	}
 )
 
@@ -67,29 +65,44 @@ func (s *Store) ConfigureDataEncryption(encodedKey, previousKey string) error {
 	return nil
 }
 
-// syncRosterPrivate re-seals a row from the plaintext it was just written with. Without a key it clears the
-// sealed copy instead, so a replica that cannot seal never leaves a stale one behind; a row it has just
-// inserted has none to clear.
-func syncRosterPrivate(ctx context.Context, tx *sql.Tx, cipher *credentials.Cipher, table rosterPrivateTable, id int64, inserted bool) error {
+// sealRosterValue is the private_enc a statement writes alongside exactly this plaintext. Without a key it is
+// NULL, so a replica that cannot seal never leaves a stale sealed copy behind.
+func sealRosterValue(cipher *credentials.Cipher, purpose string, private rosterPrivate) (sql.NullString, error) {
 	if cipher == nil {
-		if inserted {
-			return nil
-		}
-		if _, err := tx.ExecContext(ctx, table.clear, id); err != nil {
-			return fmt.Errorf("failed to clear sealed %s data: %w", table.name, err)
-		}
+		return sql.NullString{}, nil
+	}
+	envelope, err := sealRosterPrivate(cipher, purpose, private)
+	return sql.NullString{String: envelope, Valid: err == nil}, err
+}
+
+// scanRosterPrivate reads rosterPrivateColumns as an UPDATE ... RETURNING left them. Statements that keep a
+// column's existing value cannot be sealed from their arguments, so they clear private_enc, return what the row
+// now holds, and leave storeSealedRoster to seal it. updated is false when the statement matched no row.
+func scanRosterPrivate(row *sql.Row) (private rosterPrivate, updated bool, err error) {
+	err = row.Scan(&private.Address, &private.AddressName, &private.MatchedAddress, &private.Lat, &private.Lng)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rosterPrivate{}, false, nil
+	}
+	return private, err == nil, err
+}
+
+// storeSealedRoster seals the rows scanRosterPrivate returned, keyed by ID so a row updated twice is sealed once,
+// from its final plaintext. The caller's transaction already holds every row lock this takes.
+func storeSealedRoster(ctx context.Context, tx *sql.Tx, cipher *credentials.Cipher, table rosterPrivateTable, rows map[int64]rosterPrivate) error {
+	if cipher == nil || len(rows) == 0 {
 		return nil
 	}
-	var private rosterPrivate
-	if err := tx.QueryRowContext(ctx, table.read, id).
-		Scan(&private.Address, &private.AddressName, &private.MatchedAddress, &private.Lat, &private.Lng); err != nil {
-		return fmt.Errorf("failed to read %s data to seal: %w", table.name, err)
+	ids := make([]int64, 0, len(rows))
+	envelopes := make([]string, 0, len(rows))
+	for id, private := range rows {
+		envelope, err := sealRosterPrivate(cipher, table.purpose, private)
+		if err != nil {
+			return fmt.Errorf("%s %d: %w", table.name, id, err)
+		}
+		ids = append(ids, id)
+		envelopes = append(envelopes, envelope)
 	}
-	envelope, err := sealRosterPrivate(cipher, table.purpose, private)
-	if err != nil {
-		return fmt.Errorf("%s %d: %w", table.name, id, err)
-	}
-	if _, err := tx.ExecContext(ctx, table.store, envelope, id); err != nil {
+	if _, err := tx.ExecContext(ctx, table.storeBatch, ids, envelopes); err != nil {
 		return fmt.Errorf("failed to store sealed %s data: %w", table.name, err)
 	}
 	return nil

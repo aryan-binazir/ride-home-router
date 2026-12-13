@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aryan-binazir/ride-home-router/internal/credentials"
 	"github.com/aryan-binazir/ride-home-router/internal/database"
 	"github.com/aryan-binazir/ride-home-router/internal/models"
 )
@@ -18,17 +19,21 @@ type rosterFields struct {
 }
 
 type rosterWriteCore[T any] struct {
-	db           *sql.DB
-	noun         string
-	table        string
-	labels       membershipTable
-	key          func(*T) string
-	insert       func(context.Context, *sql.Tx, *T, time.Time) (int64, error)
-	updateRow    func(context.Context, *sql.Tx, *T, time.Time) (sql.Result, error)
-	importUpdate func(context.Context, *sql.Tx, int64, *T, time.Time) (sql.Result, error)
-	// seal refreshes the row's sealed home location after its plaintext changed.
-	seal   func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error
-	fields func(*T) rosterFields
+	db     *sql.DB
+	noun   string
+	table  string
+	labels membershipTable
+	key    func(*T) string
+	// insert and updateRow store exactly the home location they are given, so they write its sealed copy in the
+	// same statement.
+	insert    func(context.Context, *sql.Tx, *T, time.Time) (int64, error)
+	updateRow func(context.Context, *sql.Tx, *T, time.Time) (sql.Result, error)
+	// importUpdate keeps the address, coordinates and sometimes the address label the row already has. It clears
+	// the sealed copy and returns the home location the row now holds, which upsertBatchTx seals in one statement.
+	importUpdate func(context.Context, *sql.Tx, int64, *T, time.Time) (private rosterPrivate, updated bool, err error)
+	cipher       *credentials.Cipher
+	sealed       rosterPrivateTable
+	fields       func(*T) rosterFields
 }
 
 func (w rosterWriteCore[T]) upsertBatch(ctx context.Context, entities []*T) (database.BatchUpsertResult, error) {
@@ -64,6 +69,7 @@ func (w rosterWriteCore[T]) upsertBatchTx(ctx context.Context, tx *sql.Tx, entit
 		created bool
 	}
 	written := make([]writtenRow, 0, len(entities))
+	unsealed := make(map[int64]rosterPrivate)
 	result := database.BatchUpsertResult{}
 	for _, entity := range entities {
 		if entity == nil {
@@ -72,16 +78,12 @@ func (w rosterWriteCore[T]) upsertBatchTx(ctx context.Context, tx *sql.Tx, entit
 		now := time.Now()
 		key := w.key(entity)
 		if id, ok := existing[key]; ok && key != "" {
-			updated, err := w.importUpdate(ctx, tx, id, entity, now)
+			private, updated, err := w.importUpdate(ctx, tx, id, entity, now)
 			if err != nil {
 				return database.BatchUpsertResult{}, fmt.Errorf("failed to update %s in batch: %w", w.noun, err)
 			}
-			if n, err := updated.RowsAffected(); err != nil {
-				return database.BatchUpsertResult{}, fmt.Errorf("failed to update %s in batch: %w", w.noun, err)
-			} else if n > 0 {
-				if err := w.seal(ctx, tx, id, false); err != nil {
-					return database.BatchUpsertResult{}, err
-				}
+			if updated {
+				unsealed[id] = private
 				written = append(written, writtenRow{entity: entity, id: id, at: now})
 				result.Updated++
 				continue
@@ -91,14 +93,14 @@ func (w rosterWriteCore[T]) upsertBatchTx(ctx context.Context, tx *sql.Tx, entit
 		if err != nil {
 			return database.BatchUpsertResult{}, fmt.Errorf("failed to create %s in batch: %w", w.noun, err)
 		}
-		if err := w.seal(ctx, tx, id, true); err != nil {
-			return database.BatchUpsertResult{}, err
-		}
 		if key != "" {
 			existing[key] = id
 		}
 		written = append(written, writtenRow{entity: entity, id: id, at: now, created: true})
 		result.Created++
+	}
+	if err := storeSealedRoster(ctx, tx, w.cipher, w.sealed, unsealed); err != nil {
+		return database.BatchUpsertResult{}, err
 	}
 
 	for _, row := range written {
@@ -142,9 +144,6 @@ func (w rosterWriteCore[T]) createWithLabels(ctx context.Context, entity *T, lab
 		return nil, fmt.Errorf("failed to create %s: %w", w.noun, err)
 	}
 	*fields.id = id
-	if err := w.seal(ctx, tx, id, true); err != nil {
-		return nil, err
-	}
 	if err := insertLabelMemberships(ctx, tx, w.labels, id, labelIDs); err != nil {
 		return nil, fmt.Errorf("failed to insert %s label memberships: %w", w.noun, err)
 	}
@@ -172,9 +171,6 @@ func (w rosterWriteCore[T]) updateWithLabels(ctx context.Context, entity *T, lab
 		return nil, fmt.Errorf("failed to update %s: %w", w.noun, err)
 	}
 	if err := rowsAffectedOrNotFound(result); err != nil {
-		return nil, err
-	}
-	if err := w.seal(ctx, tx, *fields.id, false); err != nil {
 		return nil, err
 	}
 	if replaceLabels {

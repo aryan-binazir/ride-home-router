@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -305,5 +306,214 @@ func TestImportCommitSealsRosterRowsInsideTheWorkflowTransaction(t *testing.T) {
 	}
 	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", driver.ID), `{"address":"6 Import Road","address_name":"","matched_address":"","lat":6,"lng":7}`; got != want {
 		t.Fatalf("sealed imported driver = %s, want %s", got, want)
+	}
+}
+
+type rosterHome struct {
+	Address        string  `json:"address"`
+	AddressName    string  `json:"address_name"`
+	MatchedAddress string  `json:"matched_address"`
+	Lat            float64 `json:"lat"`
+	Lng            float64 `json:"lng"`
+}
+
+// rosterKindWrites runs each store write for one roster table, so both tables' statements face the same checks.
+type rosterKindWrites struct {
+	table, purpose string
+	create         func(*postgres.Store, string, rosterHome) (int64, error)
+	update         func(*postgres.Store, int64, string, rosterHome) error
+	// importRows returns the ID each row was written to.
+	importRows  func(*postgres.Store, []string, []rosterHome) ([]int64, error)
+	coordinates func(*postgres.Store, int64, string, models.Coordinates) error
+}
+
+func rosterKinds(ctx context.Context) []rosterKindWrites {
+	return []rosterKindWrites{
+		{
+			table: "participants", purpose: "participant_private",
+			create: func(store *postgres.Store, name string, h rosterHome) (int64, error) {
+				p, err := store.Participants().Create(ctx, &models.Participant{Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng})
+				if err != nil {
+					return 0, err
+				}
+				return p.ID, nil
+			},
+			update: func(store *postgres.Store, id int64, name string, h rosterHome) error {
+				_, err := store.Participants().Update(ctx, &models.Participant{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng})
+				return err
+			},
+			importRows: func(store *postgres.Store, names []string, homes []rosterHome) ([]int64, error) {
+				rows := make([]*models.Participant, len(homes))
+				for i, h := range homes {
+					rows[i] = &models.Participant{Name: names[i], Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng}
+				}
+				_, err := store.Participants().UpsertBatch(ctx, rows)
+				ids := make([]int64, len(rows))
+				for i, row := range rows {
+					ids[i] = row.ID
+				}
+				return ids, err
+			},
+			coordinates: func(store *postgres.Store, id int64, address string, coords models.Coordinates) error {
+				return store.Participants().UpdateCoordinates(ctx, id, address, coords, time.Now())
+			},
+		},
+		{
+			table: "drivers", purpose: "driver_private",
+			create: func(store *postgres.Store, name string, h rosterHome) (int64, error) {
+				d, err := store.Drivers().Create(ctx, &models.Driver{Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
+				if err != nil {
+					return 0, err
+				}
+				return d.ID, nil
+			},
+			update: func(store *postgres.Store, id int64, name string, h rosterHome) error {
+				_, err := store.Drivers().Update(ctx, &models.Driver{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
+				return err
+			},
+			importRows: func(store *postgres.Store, names []string, homes []rosterHome) ([]int64, error) {
+				rows := make([]*models.Driver, len(homes))
+				for i, h := range homes {
+					rows[i] = &models.Driver{Name: names[i], Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng}
+				}
+				_, err := store.Drivers().UpsertBatch(ctx, rows)
+				ids := make([]int64, len(rows))
+				for i, row := range rows {
+					ids[i] = row.ID
+				}
+				return ids, err
+			},
+			coordinates: func(store *postgres.Store, id int64, address string, coords models.Coordinates) error {
+				return store.Drivers().UpdateCoordinates(ctx, id, address, coords, time.Now())
+			},
+		},
+	}
+}
+
+// A write path that seals the values it was given, where the statement kept the row's own, would pass a check
+// against the arguments. These compare the sealed copy with the plaintext columns the database actually holds.
+func TestEveryRosterWritePathSealsTheHomeLocationTheRowHolds(t *testing.T) {
+	for _, kind := range rosterKinds(t.Context()) {
+		t.Run(kind.table, func(t *testing.T) {
+			store, conn, url := openRosterEncryptionStore(t)
+			keyless := postgrestest.OpenURL(t, url)
+			ctx := t.Context()
+			dataCipher, err := credentials.New(rosterDataKey, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// requireSealed names the write path and the differing side, never the home location itself.
+			requireSealed := func(path string, id int64, want rosterHome) {
+				t.Helper()
+				var stored, sealed rosterHome
+				var envelope *string
+				if err := conn.QueryRow(ctx, `SELECT address, COALESCE(address_name, ''), matched_address, lat, lng, private_enc FROM `+kind.table+` WHERE id = $1`, id).
+					Scan(&stored.Address, &stored.AddressName, &stored.MatchedAddress, &stored.Lat, &stored.Lng, &envelope); err != nil {
+					t.Fatalf("%s: %v", path, err)
+				}
+				if stored != want {
+					t.Fatalf("%s: plaintext columns are not what the write should have left", path)
+				}
+				if envelope == nil {
+					t.Fatalf("%s: row left unsealed", path)
+				}
+				plaintext, err := dataCipher.Open(*envelope, kind.purpose)
+				if err != nil {
+					t.Fatalf("%s: the data key does not open the sealed copy: %v", path, err)
+				}
+				decoder := json.NewDecoder(strings.NewReader(plaintext))
+				decoder.DisallowUnknownFields()
+				if err := decoder.Decode(&sealed); err != nil {
+					t.Fatalf("%s: sealed copy is not a home location: %v", path, err)
+				}
+				if sealed != stored {
+					t.Fatalf("%s: sealed copy differs from the row's plaintext columns", path)
+				}
+			}
+			requireUnsealed := func(path string, id int64) {
+				t.Helper()
+				var sealed bool
+				if err := conn.QueryRow(ctx, `SELECT private_enc IS NOT NULL FROM `+kind.table+` WHERE id = $1`, id).Scan(&sealed); err != nil || sealed {
+					t.Fatalf("%s: a store without the data key left a sealed copy behind (sealed %t, %v)", path, sealed, err)
+				}
+			}
+			must := func(path string, err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("%s: %v", path, err)
+				}
+			}
+
+			home := rosterHome{Address: "1 Home Road", AddressName: "Home", MatchedAddress: "1 Home Rd, Town", Lat: 35.1, Lng: -78.1}
+			id, err := kind.create(store, "Pat", home)
+			must("create", err)
+			requireSealed("create", id, home)
+
+			home = rosterHome{Address: "2 New Road", Lat: 36.25, Lng: -79.5}
+			must("update", kind.update(store, id, "Pat", home))
+			requireSealed("update", id, home)
+
+			// An import owns the label and the matched address; the address and coordinates stay the row's own.
+			ids, err := kind.importRows(store, []string{"Pat", "Imported"}, []rosterHome{
+				{Address: "2 New Road", AddressName: "Grandma", MatchedAddress: "2 New Rd, Town", Lat: 9, Lng: 9},
+				{Address: "3 Import Road", MatchedAddress: "3 Import Rd, Town", Lat: 3, Lng: 4},
+			})
+			must("import", err)
+			if ids[0] != id {
+				t.Fatal("import update: the import did not update the existing row")
+			}
+			home.AddressName, home.MatchedAddress = "Grandma", "2 New Rd, Town"
+			requireSealed("import update", id, home)
+			requireSealed("import insert", ids[1], rosterHome{Address: "3 Import Road", MatchedAddress: "3 Import Rd, Town", Lat: 3, Lng: 4})
+
+			_, err = kind.importRows(store, []string{"Pat"}, []rosterHome{{Address: "2 New Road", Lat: 9, Lng: 9}})
+			must("import update without a label", err)
+			home.MatchedAddress = ""
+			requireSealed("import update without a label", id, home)
+
+			// One file can name the same person twice, updating a row twice or updating a row it has just inserted.
+			ids, err = kind.importRows(store, []string{"Pat", "Twice", "Pat", "Twice"}, []rosterHome{
+				{Address: "2 New Road", AddressName: "First"},
+				{Address: "4 Twice Road", Lat: 1, Lng: 2},
+				{Address: "2 New Road", AddressName: "Second", MatchedAddress: "2 New Rd"},
+				{Address: "4 Twice Road", AddressName: "Later"},
+			})
+			must("import with repeated rows", err)
+			if ids[1] != ids[3] {
+				t.Fatal("import with repeated rows: the repeated new row was inserted twice")
+			}
+			home.AddressName, home.MatchedAddress = "Second", "2 New Rd"
+			requireSealed("import updating a row twice", id, home)
+			requireSealed("import updating a row it inserted", ids[1], rosterHome{Address: "4 Twice Road", AddressName: "Later", Lat: 1, Lng: 2})
+
+			home.Lat, home.Lng = 40.5, -80.5
+			must("coordinate refresh", kind.coordinates(store, id, home.Address, models.Coordinates{Lat: home.Lat, Lng: home.Lng}))
+			requireSealed("coordinate refresh", id, home)
+
+			must("keyless coordinate refresh", kind.coordinates(keyless, id, home.Address, models.Coordinates{Lat: 41, Lng: -81}))
+			requireUnsealed("keyless coordinate refresh", id)
+
+			home = rosterHome{Address: "5 Last Road", AddressName: "Last", Lat: 42, Lng: -82}
+			must("update of an unsealed row", kind.update(store, id, "Pat", home))
+			requireSealed("update of an unsealed row", id, home)
+			_, err = kind.importRows(keyless, []string{"Pat", "Keyless Import"}, []rosterHome{{Address: "5 Last Road"}, {Address: "6 Keyless Road", Lat: 5, Lng: 6}})
+			must("keyless import", err)
+			requireUnsealed("keyless import update", id)
+
+			_, err = kind.importRows(store, []string{"Pat"}, []rosterHome{{Address: "5 Last Road"}})
+			must("import update of an unsealed row", err)
+			requireSealed("import update of an unsealed row", id, home)
+			must("keyless update", kind.update(keyless, id, "Pat", home))
+			requireUnsealed("keyless update", id)
+
+			keylessID, err := kind.create(keyless, "Keyless", rosterHome{Address: "7 Keyless Road", Lat: 7, Lng: 8})
+			must("keyless create", err)
+			requireUnsealed("keyless create", keylessID)
+			var unsealed int
+			if err := conn.QueryRow(ctx, `SELECT count(*) FROM `+kind.table+` WHERE private_enc IS NULL`).Scan(&unsealed); err != nil || unsealed != 3 {
+				t.Fatalf("unsealed rows = %d, %v; want the three a keyless store wrote last", unsealed, err)
+			}
+		})
 	}
 }

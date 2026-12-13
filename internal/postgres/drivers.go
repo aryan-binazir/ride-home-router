@@ -88,18 +88,17 @@ func collectDrivers(rows *sql.Rows) ([]models.Driver, error) {
 }
 
 const insertDriver = `
-	INSERT INTO drivers (name, address, address_name, lat, lng, vehicle_capacity, created_at, updated_at, geocoded_at, matched_address, address_match)
-	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11)
+	INSERT INTO drivers (name, address, address_name, lat, lng, vehicle_capacity, created_at, updated_at, geocoded_at, matched_address, address_match, private_enc)
+	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	RETURNING id`
 
 func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 	return rosterWriteCore[models.Driver]{
-		db:    r.db,
-		noun:  "driver",
-		table: "drivers",
-		seal: func(ctx context.Context, tx *sql.Tx, id int64, inserted bool) error {
-			return syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, inserted)
-		},
+		db:     r.db,
+		noun:   "driver",
+		table:  "drivers",
+		cipher: r.cipher,
+		sealed: driverPrivate,
 		labels: driverLabels,
 		key: func(d *models.Driver) string {
 			return models.RosterKey(d.Name, d.Address)
@@ -113,8 +112,12 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 			if capacity == 0 {
 				capacity = models.DefaultVehicleCapacity
 			}
-			err := tx.QueryRowContext(ctx, insertDriver,
-				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, capacity, now, now, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch),
+			sealed, err := r.seal(d)
+			if err != nil {
+				return 0, err
+			}
+			err = tx.QueryRowContext(ctx, insertDriver,
+				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, capacity, now, now, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch), sealed,
 			).Scan(&id)
 			if err == nil {
 				d.VehicleCapacity = capacity
@@ -122,26 +125,38 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 			return id, err
 		},
 		updateRow: func(ctx context.Context, tx *sql.Tx, d *models.Driver, now time.Time) (sql.Result, error) {
+			sealed, err := r.seal(d)
+			if err != nil {
+				return nil, err
+			}
 			return tx.ExecContext(ctx, `
 				UPDATE drivers
 				SET name = $1, address = $2, address_name = NULLIF($3, ''), lat = $4, lng = $5, vehicle_capacity = $6, updated_at = $7, geocoded_at = $9,
-				    matched_address = $10, address_match = $11
+				    matched_address = $10, address_match = $11, private_enc = $12
 				WHERE id = $8 AND deleted_at IS NULL`,
-				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, d.VehicleCapacity, now, d.ID, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch))
+				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, d.VehicleCapacity, now, d.ID, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch), sealed)
 		},
-		importUpdate: func(ctx context.Context, tx *sql.Tx, id int64, d *models.Driver, now time.Time) (sql.Result, error) {
-			return tx.ExecContext(ctx, `
+		importUpdate: func(ctx context.Context, tx *sql.Tx, id int64, d *models.Driver, now time.Time) (rosterPrivate, bool, error) {
+			return scanRosterPrivate(tx.QueryRowContext(ctx, `
 				UPDATE drivers
 				SET address_name = COALESCE(NULLIF($1, ''), address_name),
 				    vehicle_capacity = CASE WHEN $2 > 0 THEN $2 ELSE vehicle_capacity END,
-				    updated_at = $3, matched_address = $5, address_match = $6
-				WHERE id = $4 AND deleted_at IS NULL`,
-				d.AddressName, d.VehicleCapacity, now, id, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch))
+				    updated_at = $3, matched_address = $5, address_match = $6, private_enc = NULL
+				WHERE id = $4 AND deleted_at IS NULL
+				RETURNING `+rosterPrivateColumns,
+				d.AddressName, d.VehicleCapacity, now, id, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch)))
 		},
 		fields: func(d *models.Driver) rosterFields {
 			return rosterFields{id: &d.ID, createdAt: &d.CreatedAt, updatedAt: &d.UpdatedAt}
 		},
 	}
+}
+
+// seal is the private_enc for a statement that stores d's home location unchanged.
+func (r *driverRepository) seal(d *models.Driver) (sql.NullString, error) {
+	return sealRosterValue(r.cipher, driverPrivate.purpose, rosterPrivate{
+		Address: d.Address, AddressName: d.AddressName, MatchedAddress: d.MatchedAddress, Lat: d.Lat, Lng: d.Lng,
+	})
 }
 
 func (r *driverRepository) Create(ctx context.Context, d *models.Driver) (*models.Driver, error) {
@@ -182,14 +197,17 @@ func (r *driverRepository) UpdateCoordinates(ctx context.Context, id int64, addr
 		return fmt.Errorf("failed to begin coordinates transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `UPDATE drivers SET lat = $1, lng = $2, geocoded_at = $3 WHERE id = $4 AND address = $5 AND deleted_at IS NULL`, coords.Lat, coords.Lng, geocodedAt, id, address)
+	private, updated, err := scanRosterPrivate(tx.QueryRowContext(ctx, `
+		UPDATE drivers SET lat = $1, lng = $2, geocoded_at = $3, private_enc = NULL
+		WHERE id = $4 AND address = $5 AND deleted_at IS NULL
+		RETURNING `+rosterPrivateColumns, coords.Lat, coords.Lng, geocodedAt, id, address))
 	if err != nil {
 		return fmt.Errorf("failed to update coordinates: %w", err)
 	}
-	if err := rowsAffectedOrNotFound(result); err != nil {
-		return err
+	if !updated {
+		return database.ErrNotFound
 	}
-	if err := syncRosterPrivate(ctx, tx, r.cipher, driverPrivate, id, false); err != nil {
+	if err := storeSealedRoster(ctx, tx, r.cipher, driverPrivate, map[int64]rosterPrivate{id: private}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
