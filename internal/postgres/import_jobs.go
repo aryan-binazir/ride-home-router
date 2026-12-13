@@ -89,12 +89,24 @@ func (w workflowWrites) StageImport(ctx context.Context, id string, rows []datab
 	if err != nil {
 		return err
 	}
-	for _, job := range jobs {
-		if _, err = w.tx.ExecContext(ctx, `INSERT INTO import_jobs(session_id,job_index,address,row_indices) VALUES($1,$2,$3,$4)`, id, job.Index, job.Address, job.Rows); err != nil {
-			return err
-		}
+	if len(jobs) == 0 {
+		return nil
 	}
-	return nil
+	type stagedJob struct {
+		Index   int    `json:"job_index"`
+		Address string `json:"address"`
+		Rows    []int  `json:"row_indices"`
+	}
+	staged := make([]stagedJob, len(jobs))
+	for i, job := range jobs {
+		staged[i] = stagedJob{Index: job.Index, Address: job.Address, Rows: job.Rows}
+	}
+	encoded, err = json.Marshal(staged)
+	if err != nil {
+		return err
+	}
+	_, err = w.tx.ExecContext(ctx, `INSERT INTO import_jobs(session_id,job_index,address,row_indices) SELECT $1,job_index,address,row_indices FROM json_to_recordset($2::json) AS j(job_index integer,address text,row_indices integer[])`, id, string(encoded))
+	return err
 }
 
 func (w workflowWrites) SelectImportRows(ctx context.Context, id string, selected []bool) error {

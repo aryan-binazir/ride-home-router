@@ -252,11 +252,11 @@ func (s *Store) ApplyMapping(ctx context.Context, id string, mapping Mapping) (S
 	}
 	stored := make([]database.ImportRow, len(rows))
 	selections := defaultSelections(rows)
-	for i, row := range rows {
-		if len(row.Errors) > 0 {
-			row.NeedsGeocoding = false
+	for i := range rows {
+		if len(rows[i].Errors) > 0 {
+			rows[i].NeedsGeocoding = false
 		}
-		data, err := json.Marshal(row)
+		data, err := json.Marshal(rows[i])
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -284,8 +284,7 @@ func (s *Store) ApplyMapping(ctx context.Context, id string, mapping Mapping) (S
 		return Snapshot{}, err
 	}
 	s.coalesceGeocoderWake()
-	result, _, err := s.Load(ctx, id)
-	return result, err
+	return Snapshot{ID: id, Kind: header.Kind, Filename: header.Filename, Grid: header.Grid.grid(), Mapping: header.Mapping, Rows: rows, Selected: selections, GeocodeProgress: geocodeProgress(0, len(jobs), rows), Status: header.Status, Failure: header.Failure, CommitResult: header.Result}, nil
 }
 
 func (s *Store) coalesceGeocoderWake() {

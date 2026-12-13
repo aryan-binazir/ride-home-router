@@ -3,6 +3,7 @@ package importer
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -125,6 +126,44 @@ func TestPersistentImportPreservesDiagnosticsAndSkipsInvalidRows(t *testing.T) {
 	committed, err := s.Commit(t.Context(), created.ID, nil)
 	if err != nil || committed.Result.Created != 1 {
 		t.Fatalf("commit valid row: %+v %v", committed, err)
+	}
+}
+
+func TestPersistentApplyMappingReturnsTheStagedSnapshot(t *testing.T) {
+	db := postgrestest.Open(t)
+	if _, err := db.Participants().Create(t.Context(), &models.Participant{Name: "Known", Address: "2 Main St", Lat: 40, Lng: -73}); err != nil {
+		t.Fatal(err)
+	}
+	s := NewPersistentStore(t.Context(), &fakeGeocoder{}, db, db.Workflows(), db.ImportJobs())
+	grid := testGrid(t, "name,address,notes\nFirst,1 Shared St,a\n,Invalid row,b\nThird,1 shared st,c\nKnown,2 Main St,d\n\"O'Brien, \"\"Zoë\"\"\",\"12\\3 Rue de l'Église, 東京\",e\n")
+	grid.Warnings = []string{"synthetic file warning"}
+	created, err := s.CreateContext(t.Context(), KindParticipant, "riders.csv", grid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	applied, err := s.ApplyMapping(t.Context(), created.ID, AutoMap(grid.Headers))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, ok, err := s.Load(t.Context(), created.ID)
+	if err != nil || !ok {
+		t.Fatalf("load: %v %v", ok, err)
+	}
+	if !reflect.DeepEqual(applied, loaded) {
+		t.Fatalf("mapping returned a snapshot that differs from the stored import:\n got %#v\nwant %#v", applied, loaded)
+	}
+	if applied.ID != created.ID || applied.Status != StatusPreviewing || applied.Grid.Len() != 0 || len(applied.Grid.Headers) != 3 || len(applied.Grid.Warnings) != 1 {
+		t.Fatalf("staged header = %+v", applied)
+	}
+	if want := (GeocodeProgress{Total: 3, Running: true}); applied.GeocodeProgress != want {
+		t.Fatalf("progress = %+v, want %+v", applied.GeocodeProgress, want)
+	}
+	if len(applied.Rows) != 5 || applied.Rows[1].NeedsGeocoding || !applied.Rows[0].NeedsGeocoding || !applied.Rows[3].DuplicateOfExisting || applied.Rows[4].Address != "12\\3 Rue de l'Église, 東京" {
+		t.Fatalf("staged rows = %+v", applied.Rows)
+	}
+	if want := []bool{true, false, true, true, true}; !reflect.DeepEqual(applied.Selected, want) {
+		t.Fatalf("selected = %v, want %v", applied.Selected, want)
 	}
 }
 
