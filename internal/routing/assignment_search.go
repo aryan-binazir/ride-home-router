@@ -21,24 +21,12 @@ var assignmentWorkerSlots = make(chan struct{}, maxExtraAssignmentWorkers)
 
 var errUncachedCandidate = errors.New("candidate needs a serial distance lookup")
 
-type cachedSolveDistances struct{ lookup *solveDistanceLookup }
+// uncachedCandidateSource stands in for the real source in the lookup that
+// search workers share, so they only read distances the solve already holds.
+type uncachedCandidateSource struct{}
 
-func (s cachedSolveDistances) distanceValue(ctx context.Context, a, b models.Coordinates) (distance.DistanceResult, error) {
-	if err := ctx.Err(); err != nil {
-		return distance.DistanceResult{}, err
-	}
-	if value, ok := s.lookup.values[makeSolvePairKey(a, b)]; ok {
-		return value, nil
-	}
-	return distance.DistanceResult{}, errUncachedCandidate
-}
-
-func (s cachedSolveDistances) GetDistance(ctx context.Context, a, b models.Coordinates) (*distance.DistanceResult, error) {
-	v, err := s.distanceValue(ctx, a, b)
-	if err != nil {
-		return nil, err
-	}
-	return &v, nil
+func (uncachedCandidateSource) GetDistance(context.Context, models.Coordinates, models.Coordinates) (*distance.DistanceResult, error) {
+	return nil, errUncachedCandidate
 }
 
 type assignmentCandidate struct {
@@ -90,8 +78,10 @@ func evaluateAssignmentBatch(parent context.Context, rc routeContext, routes map
 			<-assignmentWorkerSlots
 		}
 	}()
+	cached := *rc.solveDistances
+	cached.source = uncachedCandidateSource{}
 	local := rc
-	local.distanceCalc = cachedSolveDistances{lookup: rc.distanceCalc.(*solveDistanceLookup)}
+	local.distanceCalc, local.solveDistances = &cached, &cached
 	var next atomic.Int64
 	run := func() {
 		for {
@@ -159,8 +149,7 @@ func optimizeAssignments(ctx context.Context, rc routeContext, routes map[int64]
 		best := assignmentChange{}
 		budgetExhausted := false
 
-		_, memoized := rc.distanceCalc.(*solveDistanceLookup)
-		parallel := memoized && runtime.GOMAXPROCS(0) > 1
+		parallel := rc.solveDistances != nil && runtime.GOMAXPROCS(0) > 1
 		var pending []assignmentCandidate
 		if parallel {
 			pending = make([]assignmentCandidate, 0, assignmentBatchSize)

@@ -68,7 +68,15 @@ func (rc routeContext) evaluateRouteObjective(ctx context.Context, driver *model
 		return routeObjectiveMetrics{}, fmt.Errorf("route driver is required")
 	}
 	result := routeObjectiveMetrics{used: true}
-	prev := rc.origin(driver)
+	origin, destination := rc.origin(driver), rc.destination(driver)
+	originPoint, destinationPoint := rc.institutePoint, noSolvePoint
+	if point, ok := rc.driverPoints[driver]; ok {
+		destinationPoint = point
+	}
+	if rc.mode == RouteModePickup {
+		originPoint, destinationPoint = destinationPoint, originPoint
+	}
+	prev, prevPoint := origin, originPoint
 	cumulative := 0.0
 	sumOfPickupTimes := 0.0
 	firstRiderBoardedAt := -1.0
@@ -76,7 +84,11 @@ func (rc routeContext) evaluateRouteObjective(ctx context.Context, driver *model
 		if stop == nil {
 			return routeObjectiveMetrics{}, fmt.Errorf("route stop %d is missing participant data", i)
 		}
-		leg, err := rc.distanceValue(ctx, prev, stop.GetCoords())
+		coords, point := stop.GetCoords(), noSolvePoint
+		if facts, ok := rc.participants[stop]; ok {
+			point = facts.point
+		}
+		leg, err := rc.pointDistance(ctx, prevPoint, point, prev, coords)
 		if err != nil {
 			return routeObjectiveMetrics{}, err
 		}
@@ -91,13 +103,13 @@ func (rc routeContext) evaluateRouteObjective(ctx context.Context, driver *model
 				firstRiderBoardedAt = cumulative
 			}
 		}
-		prev = stop.GetCoords()
+		prev, prevPoint = coords, point
 	}
-	finalLeg, err := rc.distanceValue(ctx, prev, rc.destination(driver))
+	finalLeg, err := rc.pointDistance(ctx, prevPoint, destinationPoint, prev, destination)
 	if err != nil {
 		return routeObjectiveMetrics{}, err
 	}
-	baseline, err := rc.distanceValue(ctx, rc.origin(driver), rc.destination(driver))
+	baseline, err := rc.pointDistance(ctx, originPoint, destinationPoint, origin, destination)
 	if err != nil {
 		return routeObjectiveMetrics{}, err
 	}

@@ -146,6 +146,68 @@ func TestSolveDistanceLookup_CanceledContextOverridesMemoizedResult(t *testing.T
 	}
 }
 
+type countingEstimateSource struct {
+	stableDistanceCalculator
+	calls int
+}
+
+func (*countingEstimateSource) NoPrewarm() bool { return true }
+
+func (c *countingEstimateSource) GetDistance(ctx context.Context, origin, dest models.Coordinates) (*distance.DistanceResult, error) {
+	c.calls++
+	return c.stableDistanceCalculator.GetDistance(ctx, origin, dest)
+}
+
+func TestSolveDistanceLookup_IndexedAndCoordinateLookupsShareOneMemo(t *testing.T) {
+	for name, participants := range map[string]int{"dense table": 3, "pair map past the dense cap": denseDistancePointCap} {
+		t.Run(name, func(t *testing.T) {
+			req := &RoutingRequest{Drivers: []models.Driver{{ID: 1, Lat: -1}}}
+			for i := range participants {
+				req.Participants = append(req.Participants, models.Participant{ID: int64(i + 1), Lat: float64(i+1) / 1000})
+			}
+			source := &countingEstimateSource{}
+			lookup, err := prepareSolveDistances(t.Context(), source, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if dense := lookup.dense != nil; dense != (participants < denseDistancePointCap) {
+				t.Fatalf("dense table in use = %t for %d points", dense, len(lookup.keys))
+			}
+
+			origin, dest := req.Participants[0].GetCoords(), req.Participants[1].GetCoords()
+			for range 2 {
+				byCoords, err := lookup.distanceValue(t.Context(), origin, dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				byIndex, err := lookup.distanceByIdx(t.Context(), lookup.pointIndex(origin), lookup.pointIndex(dest), origin, dest)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if byCoords.DurationSecs <= 0 || byIndex != byCoords {
+					t.Fatalf("by coordinates = %+v, by index = %+v, want one positive distance", byCoords, byIndex)
+				}
+			}
+			if source.calls != 1 {
+				t.Fatalf("source lookups = %d, want 1", source.calls)
+			}
+
+			unindexed := models.Coordinates{Lat: 50}
+			if index := lookup.pointIndex(unindexed); index != noSolvePoint {
+				t.Fatalf("point index for a coordinate outside the request = %d", index)
+			}
+			for range 2 {
+				if _, err := lookup.distanceValue(t.Context(), origin, unindexed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if source.calls != 2 {
+				t.Fatalf("source lookups = %d, want 2", source.calls)
+			}
+		})
+	}
+}
+
 func solveDistanceTestRequest() *RoutingRequest {
 	return &RoutingRequest{
 		InstituteCoords: models.Coordinates{Lat: 0, Lng: 0},
