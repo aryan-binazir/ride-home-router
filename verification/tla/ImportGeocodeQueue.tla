@@ -278,7 +278,8 @@ WriteRows(w) ==
     /\ UNCHANGED <<session, done, token, leaseLive, attempts, crashes, job, round,
                    failed, seenSelected, ghostVars>>
 
-\* importJobRepository.Release, deferred by processJob on every return:
+\* importJobRepository.Release, deferred by processJob on every return except
+\* after a successful Finish, where it would change nothing (done, no token):
 \*   UPDATE import_jobs SET claim_token=NULL, claimed_until=backoff
 \*   WHERE claim_token=$3 AND NOT done
 Release(w) ==
