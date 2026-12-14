@@ -341,6 +341,7 @@ func setupRoutes(handler *handlers.Handler, staticFS fs.FS) *http.ServeMux {
 	mux.HandleFunc("/api/v1/health", handler.HandleHealthCheck)
 	mux.HandleFunc("/api/v1/ready", requireMethod(http.MethodGet, handler.HandleReadinessCheck))
 
+	mux.HandleFunc("/api/v1/settings/route-activity", requireMethod(http.MethodGet, handler.HandleRouteActivity))
 	mux.HandleFunc("/api/v1/settings/google-maps-key", handler.HandleGoogleMapsKey)
 	mux.HandleFunc("/api/v1/settings", handleMethods(handler.HandleGetSettings, nil, handler.HandleUpdateSettings, nil))
 	mux.HandleFunc("/api/v1/imports", handler.HandleCreateImport)

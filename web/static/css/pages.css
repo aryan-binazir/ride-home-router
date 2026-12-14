@@ -204,6 +204,23 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 .settings-layout :is(.form-group,.access-approval-form) { margin-top: 1.5em; }
 .settings-layout .checkbox-label { min-height: 44px; }
 .settings-layout .btn-primary { margin-left: auto; }
+
+#activity > p { display: block; margin: 12px 0 20px; }
+.calculation-day { border-top: 1px solid var(--line); }
+.calculation-day summary { display: flex; align-items: center; gap: 16px; padding-block: 16px; list-style: none; cursor: pointer; }
+.calculation-day summary::-webkit-details-marker { display: none; }
+.calculation-day summary:hover strong { color: var(--accent); }
+.calculation-day summary > svg { transform: rotate(-90deg); color: var(--ink-2); flex: none; }
+.calculation-day[open] summary > svg { transform: none; }
+.calculation-date { display: grid; gap: 2px; color: var(--ink-2); }
+.calculation-date strong { font: 710 1.25em/1.2 var(--display); letter-spacing: -.02em; color: var(--ink); }
+.calculation-count { margin-left: auto; color: var(--ink-2); font-weight: 530; }
+.calculation-times { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0 0 18px calc(3.68em + 16px); }
+.calculation-times time { display: inline-flex; align-items: center; gap: 7px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.calculation-times svg { color: var(--ink-2); width: 1.1em; height: 1.1em; }
+.calculation-day:last-child:not([open]) summary { padding-bottom: 0; }
+.calculation-day:last-child .calculation-times { margin-bottom: 0; }
+
 @media(max-width: 820px) {
   .standard-page .panel-header:has(.roster-tabs) { flex-direction: column-reverse; padding-bottom: 12px; }
   .page-actions .btn { flex: auto; }
@@ -244,9 +261,21 @@ body:has(.record-dialog[open]) { overflow: hidden; }
   .import-sheet-example td::before { content: attr(data-field); font-weight: 650; }
   .standard-page .import-upload-form, .import-panel .form-row { display: grid; grid-template-columns: minmax(0,1fr); }
 }
+@media(max-width: 560px) {
+  .standard-page .settings-nav .btn { padding-inline: 4px; gap: 5px; }
+  .settings-nav .btn svg { width: 15px; }
+  .calculation-day summary { gap: 9px; }
+  .calculation-day .date-stamp { width: 39px; height: 44px; font-size: 10px; }
+  .calculation-date, .calculation-count { font-size: 12px; }
+  .calculation-times { margin-left: 0; gap: 8px 15px; font-size: 13px; }
+  .calculation-times time { gap: 4px; }
+}
+@media(max-width: 380px) {
+  .settings-nav .btn svg, .calculation-day .date-stamp { display: none; }
+}
 @media(max-width: 369px) {
   .standard-page { --gutter: 12px; --inset: 12px; }
-  .standard-page .page-actions .btn, .standard-page .settings-nav .btn { padding-inline: 8px; gap: 6px; }
+  .standard-page .page-actions .btn { padding-inline: 8px; gap: 6px; }
   .search-row .btn svg, .catalog-head .btn svg { display: none; }
   .event-header { gap: 6px; }
   .event-date { font-size: 1.1em; }

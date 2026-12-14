@@ -22,9 +22,16 @@ type DataStore interface {
 	ActivityLocations() ActivityLocationRepository
 	OrganizationVehicles() OrganizationVehicleRepository
 	Events() EventRepository
+	RouteCalculations() RouteCalculationRepository
 	RouteFeedback() RouteFeedbackRepository
 	DistanceCache() DistanceCacheRepository
 	Labels() LabelRepository
+}
+
+type RouteCalculationRepository interface {
+	Record(ctx context.Context) error
+	// List returns the most recent active days in the time zone of the exclusive cutoff.
+	List(ctx context.Context, before time.Time, days int) ([]time.Time, error)
 }
 
 type RouteFeedbackRepository interface {
