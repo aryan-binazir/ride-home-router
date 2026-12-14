@@ -2,6 +2,23 @@
 
 Self-hosted event pickup and dropoff planning. Go server, browser UI, Postgres, Clerk authentication. Shared rosters, settings and history; no offline client.
 
+## Screenshots
+
+The local demo uses fictional riders, drivers and addresses, with simulated travel times.
+
+![Desktop ride planner showing nine riders and nine seats across three drivers](docs/screenshots/ride-planner.png)
+
+<details>
+<summary>Mobile planning and routes in light and dark mode</summary>
+
+<p>
+  <a href="docs/screenshots/mobile-planner.png"><img src="docs/screenshots/mobile-planner.png" width="32%" alt="Mobile ride planner with all nine seats filled"></a>
+  <a href="docs/screenshots/mobile-routes.png"><img src="docs/screenshots/mobile-routes.png" width="32%" alt="Dropoff route with arrival times and separate copy buttons for drivers and parents"></a>
+  <a href="docs/screenshots/mobile-routes-dark.png"><img src="docs/screenshots/mobile-routes-dark.png" width="32%" alt="Dark mode showing the second driver's route expanded with two riders"></a>
+</p>
+
+</details>
+
 ## Run locally
 
 ```sh
