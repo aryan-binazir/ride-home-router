@@ -55,10 +55,7 @@ type Config struct {
 	Addr                      string
 	AllowedHosts              []string
 	DatabaseURL               string
-	// RoutingEngine selects "estimate" (default: provider-free planning that is
-	// measured afterwards) or "matrix" (legacy Google distance matrix, kept only
-	// to compare route quality).
-	RoutingEngine string
+	RoutingEngine             string
 	// GoogleUsageSeed records requests already spent this Pacific-time month before the
 	// ledger existed, per SKU, so a mid-month cutover starts conservative.
 	GoogleUsageSeed map[database.UsageSKU]int
@@ -78,6 +75,9 @@ const (
 )
 
 func New(ctx context.Context, cfg Config) (*Server, error) {
+	if engine := strings.ToLower(strings.TrimSpace(cfg.RoutingEngine)); engine != "" && engine != "estimate" {
+		return nil, errors.New("ROUTING_ENGINE must be estimate (matrix storage is disabled)")
+	}
 	if cfg.DatabaseURL == "" {
 		return nil, errors.New("database URL is required")
 	}
@@ -107,11 +107,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 
 	usage := db.GoogleUsage()
 	geocoder := geocoding.NewGoogleGeocoder(db.Settings().GoogleMapsKey, db.GeocodingGate(), usage)
-	distanceCalc, providerFree, err := routingDistanceSource(cfg.RoutingEngine, db.DistanceCache(), db.Settings().GoogleMapsKey, usage)
-	if err != nil {
-		_ = db.Close()
-		return nil, err
-	}
+	distanceCalc := distance.NewEstimator()
 	router := routing.NewBalancedRouter(distanceCalc)
 	routeSession := routesession.NewPersistentStore(distanceCalc, db.Workflows())
 	for sku, used := range cfg.GoogleUsageSeed {
@@ -120,12 +116,9 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 			return nil, fmt.Errorf("seed google usage: %w", err)
 		}
 	}
-	var measurer routing.Measurer
-	if providerFree {
-		measurer = orderedroute.NewClient(db.Settings().GoogleMapsKey, func(ctx context.Context, attempts int) error {
-			return usage.Reserve(ctx, database.UsageSKURoutes, attempts)
-		})
-	}
+	measurer := orderedroute.NewClient(db.Settings().GoogleMapsKey, func(ctx context.Context, attempts int) error {
+		return usage.Reserve(ctx, database.UsageSKURoutes, attempts)
+	})
 	importSession := importer.NewPersistentStore(ctx, geocoder, db, db.Workflows(), db.ImportJobs())
 
 	handler := &handlers.Handler{
@@ -163,17 +156,18 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 				slog.Error("Cleanup failed", "component", name, "error", fmt.Sprint(err))
 			}
 		}
-		workflowTicker := time.NewTicker(5 * time.Minute)
-		defer workflowTicker.Stop()
+		cleanupTicker := time.NewTicker(5 * time.Minute)
+		defer cleanupTicker.Stop()
 		rosterTicker := time.NewTicker(24 * time.Hour)
 		defer rosterTicker.Stop()
+		run("map data", db.PurgeExpiredMapData)
 		run("roster", db.PurgeDeletedRoster)
 		for {
 			select {
 			case <-cleanupCtx.Done():
 				return
-			case <-workflowTicker.C:
-				run("workflow", db.CleanupWorkflows)
+			case <-cleanupTicker.C:
+				run("map data", db.PurgeExpiredMapData)
 			case <-rosterTicker.C:
 				run("roster", db.PurgeDeletedRoster)
 			}
@@ -382,7 +376,6 @@ func setupRoutes(handler *handlers.Handler, staticFS fs.FS) *http.ServeMux {
 	mux.HandleFunc("/api/v1/routes/session", requireMethod(http.MethodGet, handler.HandleGetRouteSession))
 	mux.HandleFunc("/api/v1/routes/feedback", handleMethods(handler.HandleRouteFeedback, handler.HandleRouteFeedback, nil, nil))
 	mux.HandleFunc("/api/v1/routes/session/timings", requireMethod(http.MethodPost, handler.HandleRouteTimings))
-	mux.HandleFunc("/api/v1/address-search", requireMethod(http.MethodGet, handler.HandleAddressSearch))
 	mux.HandleFunc("/api/v1/activity-locations", handleMethods(handler.HandleListActivityLocations, handler.HandleCreateActivityLocation, nil, nil))
 	mux.HandleFunc("/api/v1/activity-locations/restore", requireMethod(http.MethodPost, handler.HandleRestoreActivityLocation))
 	mux.HandleFunc("/api/v1/activity-locations/deleted", requireMethod(http.MethodGet, handler.HandleListDeletedActivityLocations))
@@ -636,15 +629,4 @@ func requestError(w http.ResponseWriter, r *http.Request, message string, status
 		w.Header().Set("HX-Reswap", "none")
 	}
 	http.Error(w, message, status)
-}
-
-func routingDistanceSource(engine string, cache database.DistanceCacheRepository, key distance.APIKeyProvider, usage geocoding.UsageReserver) (distance.SolveSource, bool, error) {
-	switch strings.ToLower(strings.TrimSpace(engine)) {
-	case "", "estimate":
-		return distance.NewEstimator(), true, nil
-	case "matrix":
-		return distance.NewGoogleCalculator(cache, key, usage), false, nil
-	default:
-		return nil, false, fmt.Errorf("ROUTING_ENGINE must be \"estimate\" or \"matrix\"")
-	}
 }

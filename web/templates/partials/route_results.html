@@ -3,8 +3,6 @@
 <div class="routes-container"
      data-activity-location-name="{{.ActivityLocation.Name}}"
      data-activity-location-address="{{.ActivityLocation.Address}}"
-     data-activity-location-lat="{{printf "%.6f" .ActivityLocation.Lat}}"
-     data-activity-location-lng="{{printf "%.6f" .ActivityLocation.Lng}}"
      data-route-time="{{.RouteTime}}"
      data-session-id="{{.SessionID}}"
      data-route-count="{{len .Routes}}"
@@ -76,8 +74,6 @@
                      data-driver-name="{{.Driver.Name}}"
                      data-driver-address="{{.Driver.Address}}"
                      data-driver-address-name="{{.Driver.AddressName}}"
-                     data-driver-lat="{{printf "%.6f" .Driver.Lat}}"
-                     data-driver-lng="{{printf "%.6f" .Driver.Lng}}"
                      data-route-duration-secs="{{if $measured}}{{printf "%.0f" $measured.RouteDurationSecs}}{{end}}"
                      data-total-distance-meters="{{if $measured}}{{printf "%.3f" $measured.TotalDistanceMeters}}{{end}}"
                      data-detour-secs="{{if $measured}}{{printf "%.3f" $measured.DetourSecs}}{{end}}"
@@ -128,8 +124,6 @@
                              data-participant-name="{{.Participant.Name}}"
                              data-participant-address="{{.Participant.Address}}"
                              data-participant-address-name="{{.Participant.AddressName}}"
-                             data-participant-lat="{{printf "%.6f" .Participant.Lat}}"
-                             data-participant-lng="{{printf "%.6f" .Participant.Lng}}"
                              data-stop-cumulative-duration-secs="{{$measuredCumulative}}"
                              data-participant-id="{{.Participant.ID}}">
                             <div class="ride-number">{{add $stopIndex 1}}</div>

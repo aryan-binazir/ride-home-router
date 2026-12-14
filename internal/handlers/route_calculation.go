@@ -20,6 +20,7 @@ import (
 type routeCalculationKind int
 
 var (
+	errCoordinateRefresh        = errors.New("coordinate refresh failed")
 	errActivityLocationNotFound = errors.New("activity location not found")
 	errSomeParticipantsNotFound = errors.New("some participants not found")
 	errSomeDriversNotFound      = errors.New("some drivers not found")
@@ -109,7 +110,9 @@ func (c *routeCalculation) calculate(ctx context.Context, input routeCalculation
 	if !allFound {
 		return routeCalculationOutcome{Kind: routeCalculationValidationFailure, Err: errSelectedVanNotFound}
 	}
-	c.refreshCoordinates(ctx, participants, drivers, activityLocation)
+	if !c.refreshCoordinates(ctx, participants, drivers, activityLocation) {
+		return routeCalculationOutcome{Kind: routeCalculationRouteFailure, Err: errCoordinateRefresh}
+	}
 	modifiedDrivers, driverOrgVehicles := applyOrgVehicleAssignments(drivers, driverVehicles)
 
 	result, err := c.router.CalculateRoutes(ctx, &routing.RoutingRequest{
@@ -171,11 +174,8 @@ func (c *routeCalculation) calculate(ctx context.Context, input routeCalculation
 
 const refreshBudget = 5 * time.Second
 
-func (c *routeCalculation) refreshCoordinates(ctx context.Context, participants []models.Participant, drivers []models.Driver, location *models.ActivityLocation) {
-	if c.geocoder == nil {
-		return
-	}
-	cutoff := time.Now().Add(-models.CoordinateMaxAge)
+func (c *routeCalculation) refreshCoordinates(ctx context.Context, participants []models.Participant, drivers []models.Driver, location *models.ActivityLocation) bool {
+	started := time.Now()
 	type target struct {
 		lat, lng *float64
 		at       *time.Time
@@ -185,7 +185,7 @@ func (c *routeCalculation) refreshCoordinates(ctx context.Context, participants 
 	addressFor := make(map[string]string)
 	var order []string
 	add := func(address string, at *time.Time, lat, lng *float64, persist func(context.Context, models.Coordinates, time.Time) error) {
-		if at.After(cutoff) {
+		if models.CoordinatesFresh(*at, started) {
 			return
 		}
 		key := strings.ToLower(strings.Join(strings.Fields(address), " "))
@@ -213,7 +213,10 @@ func (c *routeCalculation) refreshCoordinates(ctx context.Context, participants 
 		})
 	}
 	if len(order) == 0 {
-		return
+		return true
+	}
+	if c.geocoder == nil {
+		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, refreshBudget)
 	defer cancel()
@@ -249,4 +252,5 @@ func (c *routeCalculation) refreshCoordinates(ctx context.Context, participants 
 		"refreshed", refreshed.Load(),
 		"failed", failed.Load(),
 	)
+	return failed.Load() == 0
 }

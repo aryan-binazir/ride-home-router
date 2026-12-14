@@ -92,7 +92,7 @@ func TestExpiredWorkflowDoesNotCountAgainstCapacity(t *testing.T) {
 	if err := r.Create(t.Context(), "import", "live", []byte(`{}`), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CleanupWorkflows(t.Context()); err != nil {
+	if err := db.PurgeExpiredMapData(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Load(t.Context(), "import", "live", time.Hour); err != nil {

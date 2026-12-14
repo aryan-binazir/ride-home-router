@@ -262,10 +262,6 @@ func importRowState(row importer.Row) string {
 	}
 }
 
-func importGuessedNote(matched string) string {
-	return "Google couldn't find this exactly. Matched to: " + matched + ". Check this."
-}
-
 func importRowNotes(row importer.Row) []string {
 	notes := make([]string, 0, len(row.Errors)+len(row.Warnings)+2)
 	notes = append(notes, row.Errors...)
@@ -276,7 +272,7 @@ func importRowNotes(row importer.Row) []string {
 		notes = append(notes, "Duplicate row in this file — merged into the first")
 	}
 	if row.AddressGuessed {
-		notes = append(notes, importGuessedNote(row.MatchedAddress))
+		notes = append(notes, "Google could not verify this address. Check it before planning.")
 	}
 	return append(notes, row.Warnings...)
 }
@@ -290,9 +286,9 @@ func importGuessedWarning(result importer.CommitResult) string {
 	case result.Guessed <= 0:
 		return ""
 	case result.Guessed == 1:
-		return "We couldn't confirm 1 address exactly, so we used Google's closest match. Look for the red marker next to that name and check it. Click the marker to see what we matched and confirm it or fix it."
+		return "We couldn't confirm 1 address exactly, so we used Google's closest match. Look for the red marker next to that name and check it. Click the marker to confirm or correct the address."
 	default:
-		return fmt.Sprintf("We couldn't confirm %d addresses exactly, so we used Google's closest match. Look for the red marker next to those names and check each one. Click the marker to see what we matched and confirm it or fix it.", result.Guessed)
+		return fmt.Sprintf("We couldn't confirm %d addresses exactly, so we used Google's closest match. Look for the red marker next to those names and check each one. Click the marker to confirm or correct the address.", result.Guessed)
 	}
 }
 

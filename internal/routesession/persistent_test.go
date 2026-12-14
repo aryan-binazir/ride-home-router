@@ -1,6 +1,7 @@
 package routesession_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,13 +63,13 @@ func TestPostgresRouteSessionExpiry(t *testing.T) {
 	}
 }
 
-func TestPersistentLoadScrubsOldProviderMetricsWithoutWritingUntilEdit(t *testing.T) {
+func TestPersistentSessionNeverWritesProviderMetrics(t *testing.T) {
 	db := postgrestest.Open(t)
 	store := routesession.NewPersistentStore(distance.NewEstimator(), db.Workflows())
 	created, err := store.CreateContext(t.Context(), routesession.CreateInput{
 		Routes: []models.CalculatedRoute{{
 			Driver: &models.Driver{ID: 1, Lat: 35.01, Lng: -78.01, VehicleCapacity: 2}, EffectiveCapacity: 2,
-			Stops:               []models.RouteStop{{Participant: &models.Participant{ID: 10, Lat: 35.02, Lng: -78.02}}},
+			Stops:               []models.RouteStop{{Participant: &models.Participant{ID: 10, Lat: 35.02, Lng: -78.02}, CumulativeDurationSecs: 99999999, DistanceFromPrevMeters: 99999999}},
 			TotalDistanceMeters: 99999999, RouteDurationSecs: 99999999,
 		}},
 		ActivityLocation: &models.ActivityLocation{ID: 1, Lat: 35, Lng: -78}, Mode: models.RouteModeDropoff,
@@ -79,6 +80,9 @@ func TestPersistentLoadScrubsOldProviderMetricsWithoutWritingUntilEdit(t *testin
 	before, err := db.Workflows().Load(t.Context(), "route", created.ID, time.Hour)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bytes.Contains(before.Data, []byte("99999999")) || created.Routes[0].RouteDurationSecs != 99999999 {
+		t.Fatal("measurements must only appear in the live response")
 	}
 	loaded, ok, err := store.Load(t.Context(), created.ID)
 	if err != nil || !ok || loaded.Routes[0].TotalDistanceMeters == 99999999 || loaded.Routes[0].RouteDurationSecs == 99999999 {
@@ -99,7 +103,7 @@ func TestPersistentLoadScrubsOldProviderMetricsWithoutWritingUntilEdit(t *testin
 	if err := json.Unmarshal(afterEdit.Data, &state); err != nil {
 		t.Fatal(err)
 	}
-	if len(state.Original) != 1 || len(state.Current) != 1 || state.Original[0].TotalDistanceMeters == 99999999 || state.Current[0].TotalDistanceMeters == 99999999 {
+	if len(state.Original) != 1 || len(state.Current) != 1 || state.Original[0].TotalDistanceMeters != 0 || state.Current[0].TotalDistanceMeters != 0 || state.Current[0].Stops[0].CumulativeDurationSecs != 0 {
 		t.Fatalf("edit retained provider metrics: %+v", state)
 	}
 }

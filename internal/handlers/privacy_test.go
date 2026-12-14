@@ -64,7 +64,7 @@ func TestActivityLocationLogsInvalidPathAsOneLine(t *testing.T) {
 	}
 }
 
-func TestHandlerLogsDoNotContainAddressesOrAddressQueries(t *testing.T) {
+func TestHandlerLogsDoNotContainAddresses(t *testing.T) {
 	var logs bytes.Buffer
 	logtest.Capture(t, &logs)
 
@@ -79,15 +79,12 @@ func TestHandlerLogsDoNotContainAddressesOrAddressQueries(t *testing.T) {
 	requests := []*http.Request{
 		httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/participants", strings.NewReader(`{"name":"Child","address":"`+privateAddressSentinel+`"}`)),
 		httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/participants/42", strings.NewReader(`{"name":"Child","address":"`+privateAddressSentinel+`"}`)),
-		httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/address-search?address="+url.QueryEscape(privateAddressSentinel), nil),
 	}
 	requests[0].Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
 	requests[1].Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
-	requests[2].Header.Set(httpx.HeaderHXRequest, httpx.HTMXTrue)
 
 	handler.HandleCreateParticipant(httptest.NewRecorder(), requests[0])
 	handler.HandleUpdateParticipant(httptest.NewRecorder(), requests[1])
-	handler.HandleAddressSearch(httptest.NewRecorder(), requests[2])
 
 	output := logs.String()
 	for _, private := range []string{
@@ -108,7 +105,6 @@ func TestHandlerLogsDoNotContainAddressesOrAddressQueries(t *testing.T) {
 	for _, want := range []string{
 		"method=POST path=/api/v1/participants",
 		"method=PUT route=/api/v1/participants/{id}",
-		"method=GET path=/api/v1/address-search",
 	} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("logs missing %q: %s", want, output)

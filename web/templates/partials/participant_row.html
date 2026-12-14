@@ -14,7 +14,7 @@
     <td data-col="Name"><div class="person-name"><span class="initials" aria-hidden="true">{{initials .Participant.Name}}</span>{{.Participant.Name}}</div></td>
     <td data-col="Address">
         <div class="address-cell">
-            {{template "address_match_marker" dict "Kind" "participants" "ID" .Participant.ID "Row" (printf "participant-%d" .Participant.ID) "Name" .Participant.Name "Match" .Participant.AddressMatch "Address" .Participant.Address "Matched" .Participant.MatchedAddress}}
+            {{template "address_match_marker" dict "Kind" "participants" "ID" .Participant.ID "Row" (printf "participant-%d" .Participant.ID) "Name" .Participant.Name "Match" .Participant.AddressMatch "Address" .Participant.Address}}
             <div>
                 {{if .Participant.AddressName}}
                 <div>{{.Participant.AddressName}}</div>

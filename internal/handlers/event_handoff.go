@@ -63,20 +63,14 @@ func handoffMapsPoints(snapshot routesession.CommitSnapshot, route models.Calcul
 	if snapshot.ActivityLocation == nil {
 		return nil
 	}
-	location := func(lat, lng float64, address string) string {
-		if lat != 0 || lng != 0 {
-			return fmt.Sprintf("%.6f,%.6f", lat, lng)
-		}
-		return strings.TrimSpace(address)
-	}
-	activity := location(snapshot.ActivityLocation.Lat, snapshot.ActivityLocation.Lng, snapshot.ActivityLocation.Address)
-	driver := location(route.Driver.Lat, route.Driver.Lng, route.Driver.Address)
+	activity := strings.TrimSpace(snapshot.ActivityLocation.Address)
+	driver := strings.TrimSpace(route.Driver.Address)
 	if activity == "" || driver == "" {
 		return nil
 	}
 	stops := make([]string, 0, len(route.Stops))
 	for _, stop := range route.Stops {
-		value := location(stop.Participant.Lat, stop.Participant.Lng, stop.Participant.Address)
+		value := strings.TrimSpace(stop.Participant.Address)
 		if value == "" {
 			return nil
 		}

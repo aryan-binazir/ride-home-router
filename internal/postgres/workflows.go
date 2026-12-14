@@ -59,7 +59,7 @@ func (r *workflowRepository) Create(ctx context.Context, kind, id string, data [
 			return database.ErrWorkflowCapacity
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO workflow_sessions(kind,id,payload,expires_at) VALUES($1,$2,$3,clock_timestamp()+$4*interval '1 second')`, kind, id, string(data), ttl.Seconds())
+	_, err = tx.ExecContext(ctx, `INSERT INTO workflow_sessions(kind,id,payload,expires_at) VALUES($1,$2,$3,clock_timestamp()+$4*interval '1 second')`, kind, id, string(data), min(ttl, 24*time.Hour).Seconds())
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (r *workflowRepository) Load(ctx context.Context, kind, id string, ttl time
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var record database.WorkflowRecord
-	err := r.db.QueryRowContext(ctx, `UPDATE workflow_sessions SET expires_at=clock_timestamp()+$3*interval '1 second' WHERE kind=$1 AND id=$2 AND expires_at>clock_timestamp() RETURNING payload,revision,consumed`, kind, id, ttl.Seconds()).Scan(&record.Data, &record.Revision, &record.Consumed)
+	err := r.db.QueryRowContext(ctx, `UPDATE workflow_sessions SET expires_at=LEAST(retain_until,clock_timestamp()+$3*interval '1 second') WHERE kind=$1 AND id=$2 AND expires_at>clock_timestamp() RETURNING payload,revision,consumed`, kind, id, ttl.Seconds()).Scan(&record.Data, &record.Revision, &record.Consumed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return record, database.ErrNotFound
 	}
@@ -104,7 +104,7 @@ func (r *workflowRepository) Transact(ctx context.Context, kind, id string, ttl 
 	if len(record.Data) > 24<<20 {
 		return database.ErrWorkflowPayloadTooLarge
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE workflow_sessions SET payload=$3,revision=revision+1,consumed=$4,expires_at=clock_timestamp()+$5*interval '1 second' WHERE kind=$1 AND id=$2`, kind, id, string(record.Data), record.Consumed, ttl.Seconds())
+	_, err = tx.ExecContext(ctx, `UPDATE workflow_sessions SET payload=$3,revision=revision+1,consumed=$4,expires_at=LEAST(retain_until,clock_timestamp()+$5*interval '1 second') WHERE kind=$1 AND id=$2`, kind, id, string(record.Data), record.Consumed, ttl.Seconds())
 	if err != nil {
 		return fmt.Errorf("save workflow: %w", err)
 	}
@@ -129,7 +129,7 @@ func (r *workflowRepository) Delete(ctx context.Context, kind, id string) error 
 	return err
 }
 
-func (s *Store) CleanupWorkflows(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM workflow_sessions WHERE (kind,id) IN (SELECT kind,id FROM workflow_sessions WHERE expires_at<clock_timestamp() ORDER BY expires_at FOR UPDATE SKIP LOCKED LIMIT 100)`)
+func (s *Store) PurgeExpiredMapData(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `SELECT purge_expired_map_data()`)
 	return err
 }

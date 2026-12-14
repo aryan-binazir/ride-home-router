@@ -111,14 +111,14 @@ test('driver copy defaults to the driver audience and copies the complete route'
     assert.deepEqual(copied, [
         'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n9 Driver Lane\n' +
-        '1. 12:17 - Sam Rider - 5 Rider Street\n' +
-        '2. 12:22 - Riley Rider - 6 Rider Street\n' +
-        '3. 12:27 - Morgan Rider - 7 Rider Street\n\n' +
-        'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.1%2C-74.1&dir_action=navigate&waypoints=40.2%2C-74.2%7C40.3%2C-74.3%7C40.35%2C-74.35\n',
+        '1. Sam Rider - 5 Rider Street\n' +
+        '2. Riley Rider - 6 Rider Street\n' +
+        '3. Morgan Rider - 7 Rider Street\n\n' +
+        'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=9+Driver+Lane&dir_action=navigate&waypoints=5+Rider+Street%7C6+Rider+Street%7C7+Rider+Street\n',
     ]);
 });
 
-test('parent copy keeps the manifest and ETAs while omitting private route details', async () => {
+test('parent copy keeps the manifest without ETAs while omitting private route details', async () => {
     const copied = [];
     const { routeCard } = createRouteFixture();
     const handoff = createRouteHandoff({
@@ -134,7 +134,7 @@ test('parent copy keeps the manifest and ETAs while omitting private route detai
     assert.deepEqual(copied, [
         'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n' +
-        '1. 12:17 - Sam Rider\n',
+        '1. Sam Rider\n',
     ]);
 });
 
@@ -149,7 +149,7 @@ test('pickup preview matches the parent copy with arrival time and no private ad
     await handoff.copyRoute(routeCard, 'parent');
     assert.equal(preview, copied);
     assert.match(preview, /Arrive by 12:00/);
-    assert.match(preview, /11:45 - Sam Rider/);
+    assert.match(preview, /1\. Sam Rider/);
     assert.doesNotMatch(preview, /Rider Street|Driver Lane|Maps:/);
 });
 
@@ -193,11 +193,10 @@ test('copy all routes shares route formatting and omits the address separator wh
     assert.deepEqual(copied, [
         'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n9 Driver Lane\n' +
-        '1. 12:17 - Sam Rider - 5 Rider Street\n\n' +
-        'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.1%2C-74.1&dir_action=navigate&waypoints=40.2%2C-74.2\n\n' +
+        '1. Sam Rider - 5 Rider Street\n\n' +
+        'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=9+Driver+Lane&dir_action=navigate&waypoints=5+Rider+Street\n\n' +
         'Driver: Casey Driver\n10 Driver Lane\n' +
-        '1. 12:22 - Taylor Rider\n\n' +
-        'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.6%2C-74.6&dir_action=navigate&waypoints=40.5%2C-74.5\n',
+        '1. Taylor Rider\n',
     ]);
 });
 
@@ -223,7 +222,7 @@ test('preview opens a deduplicated pickup route without navigation mode', async 
         dataset: {
             ...stop.dataset,
             participantName: 'Duplicate Rider',
-            participantAddress: 'Another Label',
+            participantAddress: '5 RIDER Street',
             participantLat: '40.2000001',
             participantLng: '-74.2000001',
         },
@@ -242,7 +241,7 @@ test('preview opens a deduplicated pickup route without navigation mode', async 
 
     assert.equal(await handoff.previewRoute(routeCard), true);
     assert.deepEqual(opened, [
-        'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.4%2C-74.4&origin=40.1%2C-74.1&waypoints=40.2%2C-74.2',
+        'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=1+Church+Road&origin=9+Driver+Lane&waypoints=5+Rider+Street',
     ]);
 });
 
@@ -272,7 +271,7 @@ test('preview preserves ordered dropoff stops between the activity and driver', 
 
     assert.equal(await handoff.previewRoute(routeCard), true);
     assert.deepEqual(opened, [
-        'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.1%2C-74.1&origin=40.4%2C-74.4&waypoints=40.2%2C-74.2%7C40.3%2C-74.3',
+        'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=9+Driver+Lane&origin=1+Church+Road&waypoints=5+Rider+Street%7C6+Rider+Street',
     ]);
 });
 
@@ -477,7 +476,7 @@ test('queued Move batches retain the wire payloads and dispatch headers', async 
     assert.deepEqual(harness.opened, [['GET', '/editor'], ['GET', '/editor']]);
 });
 
-test('driver copy shows friendly location names while Maps keeps real coordinates', async () => {
+test('driver copy shows friendly location names while Maps uses street addresses', async () => {
     const copied = [];
     const { container, routeCard } = createRouteFixture();
     routeCard.dataset.driverAddressName = 'Driver Home';
@@ -495,7 +494,7 @@ test('driver copy shows friendly location names while Maps keeps real coordinate
     assert.equal(await handoff.copyRoute(routeCard), true);
     assert.match(copied[0], /Driver: Jordan Driver\nDriver Home \(9 Driver Lane\)\n/);
     assert.match(copied[0], /Sam Rider - Collins Crossing \(5 Rider Street\)/);
-    assert.match(copied[0], /destination=40.1%2C-74.1/);
+    assert.match(copied[0], /destination=9\+Driver\+Lane/);
     assert.doesNotMatch(copied[0], /Driver\+Home/);
 });
 
@@ -1282,8 +1281,7 @@ for (const mode of ['pickup', 'dropoff']) {
                     ...stop,
                     dataset: {
                         ...stop.dataset,
-                        participantLat: String(index === 2 ? 40.01 : 40 + (index + 1) / 100),
-                        participantLng: '-74',
+                        participantAddress: `${index === 2 ? 1 : index + 1} Rider Street`,
                     },
                 }));
                 routeCard.querySelectorAll = selector => selector === '.stop-item' ? nodeList(stops) : nodeList([]);
@@ -1301,8 +1299,8 @@ for (const mode of ['pickup', 'dropoff']) {
                     visited.push(...waypoints, query.get('destination'));
                     if (urls.length > 1) assert.ok(copied.includes(`Maps leg ${index + 1} of ${urls.length}:`));
                 });
-                const expected = stops.map(item => `${item.dataset.participantLat},${item.dataset.participantLng}`);
-                expected.push(mode === 'pickup' ? '40.4,-74.4' : '40.1,-74.1');
+                const expected = stops.map(item => item.dataset.participantAddress);
+                expected.push(mode === 'pickup' ? '1 Church Road' : '9 Driver Lane');
                 assert.deepEqual(visited, expected, 'every ordered stop, including later visits, reaches the handoff');
             });
         }

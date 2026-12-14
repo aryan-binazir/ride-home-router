@@ -9,7 +9,13 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const CoordinateMaxAge = 30 * 24 * time.Hour
+// Allow a further 24 hours for an active route session, plus cleanup and downtime
+// headroom before Google's 30-day limit. Keep in sync with purge_expired_map_data.
+const CoordinateMaxAge = 27 * 24 * time.Hour
+
+func CoordinatesFresh(at, now time.Time) bool {
+	return !at.After(now) && at.After(now.Add(-CoordinateMaxAge))
+}
 
 const (
 	MaxNameLength          = 200
@@ -112,18 +118,17 @@ func AddressMatchFor(guessed bool) AddressMatch {
 }
 
 type Participant struct {
-	GeocodedAt     time.Time    `json:"-"`
-	ID             int64        `json:"id"`
-	Name           string       `json:"name"`
-	Address        string       `json:"address"`
-	MatchedAddress string       `json:"matched_address,omitempty"`
-	AddressMatch   AddressMatch `json:"address_match,omitempty"`
-	AddressName    string       `json:"address_name"`
-	Lat            float64      `json:"lat"`
-	Lng            float64      `json:"lng"`
-	CreatedAt      time.Time    `json:"created_at"`
-	UpdatedAt      time.Time    `json:"updated_at"`
-	DeletedAt      *time.Time   `json:"deleted_at,omitempty"`
+	GeocodedAt   time.Time    `json:"-"`
+	ID           int64        `json:"id"`
+	Name         string       `json:"name"`
+	Address      string       `json:"address"`
+	AddressMatch AddressMatch `json:"address_match,omitempty"`
+	AddressName  string       `json:"address_name"`
+	Lat          float64      `json:"lat"`
+	Lng          float64      `json:"lng"`
+	CreatedAt    time.Time    `json:"created_at"`
+	UpdatedAt    time.Time    `json:"updated_at"`
+	DeletedAt    *time.Time   `json:"deleted_at,omitempty"`
 }
 
 func (p *Participant) GetCoords() Coordinates {
@@ -135,7 +140,6 @@ type Driver struct {
 	ID              int64        `json:"id"`
 	Name            string       `json:"name"`
 	Address         string       `json:"address"`
-	MatchedAddress  string       `json:"matched_address,omitempty"`
 	AddressMatch    AddressMatch `json:"address_match,omitempty"`
 	AddressName     string       `json:"address_name"`
 	Lat             float64      `json:"lat"`

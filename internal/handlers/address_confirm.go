@@ -25,7 +25,7 @@ func (h *Handler) HandleConfirmParticipantAddress(w http.ResponseWriter, r *http
 	}
 	participant, err := h.DB.Participants().GetByID(r.Context(), id)
 	if err == nil {
-		participant.Address, participant.AddressMatch = confirmedAddress(participant.Address, participant.MatchedAddress)
+		participant.AddressMatch = models.AddressMatchConfirmed
 		participant, err = h.DB.Participants().Update(r.Context(), participant)
 	}
 	if h.checkNotFound(err) {
@@ -72,7 +72,7 @@ func (h *Handler) HandleConfirmDriverAddress(w http.ResponseWriter, r *http.Requ
 	}
 	driver, err := h.DB.Drivers().GetByID(r.Context(), id)
 	if err == nil {
-		driver.Address, driver.AddressMatch = confirmedAddress(driver.Address, driver.MatchedAddress)
+		driver.AddressMatch = models.AddressMatchConfirmed
 		driver, err = h.DB.Drivers().Update(r.Context(), driver)
 	}
 	if h.checkNotFound(err) {
@@ -109,11 +109,4 @@ func (h *Handler) HandleConfirmDriverAddress(w http.ResponseWriter, r *http.Requ
 	}
 	h.setHTMXToastWithEvent(w, "driverUpdated", messageAddressConfirmed, toastTypeSuccess)
 	h.renderTemplate(w, "driver_list", view)
-}
-
-func confirmedAddress(typed, geocoderLabel string) (string, models.AddressMatch) {
-	if strings.TrimSpace(geocoderLabel) != "" {
-		typed = geocoderLabel
-	}
-	return typed, models.AddressMatchConfirmed
 }

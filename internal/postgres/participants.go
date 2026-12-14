@@ -17,11 +17,14 @@ type participantRepository struct {
 	cipher *credentials.Cipher
 }
 
-const participantColumns = `id, name, address, COALESCE(address_name, ''), lat, lng, created_at, updated_at, deleted_at, COALESCE(geocoded_at, '0001-01-01 UTC'::timestamptz), matched_address, address_match`
+const participantColumns = `id, name, address, COALESCE(address_name, ''), lat, lng, created_at, updated_at, deleted_at, COALESCE(geocoded_at, '0001-01-01 UTC'::timestamptz), address_match`
 
 func scanParticipant(scanner interface{ Scan(dest ...any) error }) (models.Participant, error) {
 	var p models.Participant
-	err := scanner.Scan(&p.ID, &p.Name, &p.Address, &p.AddressName, &p.Lat, &p.Lng, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt, &p.GeocodedAt, &p.MatchedAddress, &p.AddressMatch)
+	err := scanner.Scan(&p.ID, &p.Name, &p.Address, &p.AddressName, &p.Lat, &p.Lng, &p.CreatedAt, &p.UpdatedAt, &p.DeletedAt, &p.GeocodedAt, &p.AddressMatch)
+	if !models.CoordinatesFresh(p.GeocodedAt, time.Now()) {
+		p.Lat, p.Lng = 0, 0
+	}
 	return p, err
 }
 
@@ -96,8 +99,8 @@ func collectParticipants(rows *sql.Rows) ([]models.Participant, error) {
 }
 
 const insertParticipant = `
-	INSERT INTO participants (name, address, address_name, lat, lng, created_at, updated_at, geocoded_at, matched_address, address_match, private_enc)
-	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11)
+	INSERT INTO participants (name, address, address_name, lat, lng, created_at, updated_at, geocoded_at, address_match, private_enc)
+	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10)
 	RETURNING id`
 
 func (r *participantRepository) writes() rosterWriteCore[models.Participant] {
@@ -121,7 +124,7 @@ func (r *participantRepository) writes() rosterWriteCore[models.Participant] {
 				return 0, err
 			}
 			err = tx.QueryRowContext(ctx, insertParticipant,
-				p.Name, p.Address, p.AddressName, p.Lat, p.Lng, now, now, p.GeocodedAt, p.MatchedAddress, addressMatchOrVerified(p.AddressMatch), sealed,
+				p.Name, p.Address, p.AddressName, p.Lat, p.Lng, now, now, p.GeocodedAt, addressMatchOrVerified(p.AddressMatch), sealed,
 			).Scan(&id)
 			return id, err
 		},
@@ -133,18 +136,18 @@ func (r *participantRepository) writes() rosterWriteCore[models.Participant] {
 			return tx.ExecContext(ctx, `
 				UPDATE participants
 				SET name = $1, address = $2, address_name = NULLIF($3, ''), lat = $4, lng = $5, updated_at = $6, geocoded_at = $8,
-				    matched_address = $9, address_match = $10, private_enc = $11
+				    address_match = $9, private_enc = $10
 				WHERE id = $7 AND deleted_at IS NULL`,
-				p.Name, p.Address, p.AddressName, p.Lat, p.Lng, now, p.ID, p.GeocodedAt, p.MatchedAddress, addressMatchOrVerified(p.AddressMatch), sealed)
+				p.Name, p.Address, p.AddressName, p.Lat, p.Lng, now, p.ID, p.GeocodedAt, addressMatchOrVerified(p.AddressMatch), sealed)
 		},
 		importUpdate: func(ctx context.Context, tx *sql.Tx, id int64, p *models.Participant, now time.Time) (rosterPrivate, bool, error) {
 			return scanRosterPrivate(tx.QueryRowContext(ctx, `
 				UPDATE participants
 				SET address_name = COALESCE(NULLIF($1, ''), address_name), updated_at = $2,
-				    matched_address = $4, address_match = $5, private_enc = NULL
+				    address_match = $4, private_enc = NULL
 				WHERE id = $3 AND deleted_at IS NULL
 				RETURNING `+rosterPrivateColumns,
-				p.AddressName, now, id, p.MatchedAddress, addressMatchOrVerified(p.AddressMatch)))
+				p.AddressName, now, id, addressMatchOrVerified(p.AddressMatch)))
 		},
 		fields: func(p *models.Participant) rosterFields {
 			return rosterFields{id: &p.ID, createdAt: &p.CreatedAt, updatedAt: &p.UpdatedAt}
@@ -155,7 +158,7 @@ func (r *participantRepository) writes() rosterWriteCore[models.Participant] {
 // seal is the private_enc for a statement that stores p's home location unchanged.
 func (r *participantRepository) seal(p *models.Participant) (sql.NullString, error) {
 	return sealRosterValue(r.cipher, participantPrivate.purpose, rosterPrivate{
-		Address: p.Address, AddressName: p.AddressName, MatchedAddress: p.MatchedAddress, Lat: p.Lat, Lng: p.Lng,
+		Address: p.Address, AddressName: p.AddressName, Lat: p.Lat, Lng: p.Lng,
 	})
 }
 

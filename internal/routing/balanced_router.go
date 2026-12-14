@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/aryan-binazir/ride-home-router/internal/distance"
@@ -171,7 +170,6 @@ func (r *BalancedRouter) CalculateRoutes(ctx context.Context, req *RoutingReques
 	slog.Info("Route calculation completed",
 		"component", "balanced",
 		"drivers_used", result.Summary.TotalDriversUsed,
-		"total_distance_meters", strconv.FormatFloat(result.Summary.TotalDropoffDistanceMeters, 'f', 0, 64),
 	)
 	slog.Info("Route calculation total", "component", "timing", "duration", time.Since(totalStart))
 

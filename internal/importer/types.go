@@ -90,7 +90,6 @@ type Row struct {
 	Capacity         int
 	CapacityUnmapped bool `json:"CapacityDefaulted"`
 
-	MatchedAddress string
 	AddressGuessed bool
 
 	HasCoordinates      bool

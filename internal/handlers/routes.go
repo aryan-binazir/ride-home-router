@@ -336,7 +336,6 @@ func (h *Handler) runRouteIntake(w http.ResponseWriter, r *http.Request, req Cal
 		"path", r.URL.Path,
 		"drivers", result.Summary.TotalDriversUsed,
 		"org_vehicles", result.Summary.OrgVehiclesUsed,
-		"total_distance_meters", strconv.FormatFloat(result.Summary.TotalDropoffDistanceMeters, 'f', 0, 64),
 	)
 
 	timings := h.routeTimings(calculationCtx, session, allRouteIndexes(session))
@@ -352,6 +351,8 @@ func (h *Handler) runRouteIntake(w http.ResponseWriter, r *http.Request, req Cal
 
 func routeCalculationValidationMessage(err error) string {
 	switch {
+	case errors.Is(err, errCoordinateRefresh):
+		return messageCoordinateRefreshFailed
 	case errors.Is(err, errActivityLocationNotFound):
 		return messageSelectedActivityLocationNotFoundChooseAnother
 	case errors.Is(err, errSomeParticipantsNotFound):
@@ -387,6 +388,8 @@ func (h *Handler) handleRouteCalculationError(w http.ResponseWriter, r *http.Req
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		message = messageCalculationTimedOut
 		code = "CALCULATION_TIMED_OUT"
+	} else if errors.Is(err, errCoordinateRefresh) {
+		code = "COORDINATE_REFRESH_FAILED"
 	} else if errors.Is(err, distance.ErrTooManyDistancePairs) {
 		status = http.StatusBadRequest
 		code = "TOO_MANY_DISTANCE_PAIRS"

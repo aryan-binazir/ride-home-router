@@ -137,7 +137,6 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 .record-dialog .record-create .form-group:last-child { margin-bottom: 0; }
 .record-dialog .form-group-actions { display: block; }
 .record-dialog .btn-primary { width: 100%; }
-.record-dialog .address-suggestions:not(:empty) { position: static; }
 #standalone-route-editor { margin-inline: auto; max-width: 640px; }
 .standard-page .route-editor-panel { max-height: none; }
 .standard-page .route-editor-dialog .route-editor-panel { max-height: calc(100dvh - 50px); }

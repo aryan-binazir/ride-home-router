@@ -31,7 +31,7 @@ func TestEventSaveKeepsHandoffsAfterRosterChanges(t *testing.T) {
 					{Driver: &models.Driver{ID: 99, Name: "Unused"}},
 					{Driver: driver, Mode: mode, Stops: []models.RouteStop{
 						{Participant: rider, CumulativeDurationSecs: 300},
-						{Participant: &models.Participant{ID: rider.ID + 1, Name: "Rider Two", Lat: 40.2, Lng: -73}},
+						{Participant: &models.Participant{ID: rider.ID + 1, Name: "Rider Two", Address: "Other Home", Lat: 40.2, Lng: -73}},
 					}},
 				},
 				ActivityLocation: &models.ActivityLocation{Name: "Grace Center", Address: "1 Grace Way"},
@@ -64,8 +64,8 @@ func TestEventSaveKeepsHandoffsAfterRosterChanges(t *testing.T) {
 			if want := text + "1. Original Rider\n2. Rider Two\n"; routes[0].ParentHandoff != want {
 				t.Fatalf("parent handoff = %q, want %q", routes[0].ParentHandoff, want)
 			}
-			query := url.Values{"api": {"1"}, "travelmode": {"driving"}, "dir_action": {"navigate"}, "destination": {destination}, "waypoints": {"40.100000,-73.000000|40.200000,-73.000000"}}
-			want := text + "Driver Home\n1. Original Rider - Apartment (Original Home)\n2. Rider Two\n\nMaps: https://www.google.com/maps/dir/?" + query.Encode() + "\n"
+			query := url.Values{"api": {"1"}, "travelmode": {"driving"}, "dir_action": {"navigate"}, "destination": {destination}, "waypoints": {"Original Home|Other Home"}}
+			want := text + "Driver Home\n1. Original Rider - Apartment (Original Home)\n2. Rider Two - Other Home\n\nMaps: https://www.google.com/maps/dir/?" + query.Encode() + "\n"
 			if routes[0].DriverHandoff != want {
 				t.Fatalf("driver handoff = %q, want %q", routes[0].DriverHandoff, want)
 			}
@@ -80,15 +80,15 @@ func TestSavedHandoffMapsLegsFollowStopOrder(t *testing.T) {
 	}
 	var expected []string
 	for i := 1; i <= 10; i++ {
-		lat := 40 + float64(i)/100
+		address := fmt.Sprintf("%d Street", i)
 		if i == 2 || i == 4 {
-			lat = 40.01
+			address = "1 Street"
 		}
 		route.Stops = append(route.Stops, models.RouteStop{Participant: &models.Participant{
-			ID: int64(i), Name: fmt.Sprintf("Rider %d", i), Lat: lat, Lng: -73,
+			ID: int64(i), Name: fmt.Sprintf("Rider %d", i), Address: address, Lat: 40, Lng: -73,
 		}})
 		if i != 2 {
-			expected = append(expected, fmt.Sprintf("%.6f,-73.000000", lat))
+			expected = append(expected, address)
 		}
 	}
 	expected = append(expected, "Home")

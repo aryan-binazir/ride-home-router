@@ -1,12 +1,18 @@
 # Routing cost and Google Maps Platform terms
 
-Status: decided 2026-09-13; implemented in the estimate-then-measure routing change (see README "How it runs"). Deferred to follow-ups: purging metrics from pre-existing saved events, dropping the distance cache table and the legacy matrix engine, timings on history pages, and a replay harness comparing old and new plans.
+Status updated 2026-12-13. The retention changes below supersede the original matrix fallback, refresh policy and deferred cleanup.
+
+## Retention decision
+
+[Google Maps Platform Terms §3.2.3](https://cloud.google.com/maps-platform/terms) restrict storage and derivative uses. Under the [service-specific terms §§6.3 and 20.3](https://cloud.google.com/maps-platform/terms/maps-service-terms), shared geocodes have a 30-calendar-day deletion deadline. The indefinite geocoding exception requires single-user isolation and cannot replace future calls. The [Routes policy](https://developers.google.com/maps/documentation/routes/policies) gives no equivalent cache allowance for distances or durations. The [Places street address exception](https://developers.google.com/maps/documentation/places/web-service/policies) is transaction-specific.
+
+Keep shared points for 27 days. Limit sessions to 24 hours from creation even during continuous use. That leaves cleanup time before the original lookup reaches its deadline. The server rejects matrix mode, uses only typed or imported addresses, and keeps Google measurements out of durable records and clipboard handoffs. [Rollout and recovery](../../README.md#retention-rollout-and-recovery) cover old data, independent cleanup and backup limits.
 
 ## Context
 
 Route calculation asks Google Routes for a full distance matrix: every rider to every other rider plus every rider to every driver, about N(N−1) + N·D elements. At 80 riders and 20 drivers that is roughly 8,000 billable elements per calculation; at 500 riders and 100 drivers roughly 300,000. Results are cached in Postgres indefinitely so repeat calculations are free.
 
-Google's Maps Platform Terms forbid caching Google Maps Content except where the Service Specific Terms expressly allow it (Terms §3.2.3(b)). Those terms allow Geocoding latitude and longitude for 30 consecutive days (§6.3.1) and only latitude and longitude from the Routes API for 30 days (§19.3); distances and durations have no caching permission at any duration. The Terms also forbid creating derived content from Google results (§3.2.3(c)). The permanent distance cache is therefore outside the terms, and a 30-day cache (tried in PR #96, reverted in PR #99) is too.
+Google's Maps Platform Terms forbid caching Google Maps Content except where the Service Specific Terms expressly allow it (Terms §3.2.3(b)). Those terms allow Geocoding latitude and longitude for 30 consecutive days (§6.3.1) and only latitude and longitude from the Routes API for 30 days (§20.3); distances and durations have no caching permission at any duration. The Terms also forbid creating derived content from Google results (§3.2.3(c)). The permanent distance cache is therefore outside the terms, and a 30-day cache (tried in PR #96, reverted in PR #99) is too.
 
 The operator is a nonprofit with a budget of a few dollars a month, so the design must live inside Google's per-SKU monthly free allowances: 10,000 Compute Routes requests, 10,000 Route Matrix elements, 10,000 Geocoding requests, 10,000 Autocomplete requests (Essentials tier, prices verified on 2026-09-13). Google Route Optimization is not budget-compatible (1,000 free shipments, then $30 per 1,000).
 

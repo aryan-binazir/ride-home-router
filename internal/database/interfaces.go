@@ -24,7 +24,6 @@ type DataStore interface {
 	Events() EventRepository
 	RouteCalculations() RouteCalculationRepository
 	RouteFeedback() RouteFeedbackRepository
-	DistanceCache() DistanceCacheRepository
 	Labels() LabelRepository
 }
 

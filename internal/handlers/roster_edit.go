@@ -49,7 +49,7 @@ func (e rosterEditor) createParticipant(ctx context.Context, edit participantEdi
 	participant := &models.Participant{
 		Name: edit.Name, Address: edit.Address, AddressName: edit.AddressName,
 		Lat: result.Coords.Lat, Lng: result.Coords.Lng, GeocodedAt: time.Now(),
-		MatchedAddress: result.FormattedAddress, AddressMatch: models.AddressMatchFor(result.Guessed),
+		AddressMatch: models.AddressMatchFor(result.Guessed),
 	}
 	created, err := e.db.Participants().CreateManualWithLabels(ctx, participant, edit.LabelIDs)
 	if errors.Is(err, database.ErrDuplicate) {
@@ -62,7 +62,7 @@ func (e rosterEditor) updateParticipant(ctx context.Context, existing *models.Pa
 	participant := &models.Participant{
 		ID: existing.ID, Name: edit.Name, Address: edit.Address, AddressName: edit.AddressName,
 		Lat: existing.Lat, Lng: existing.Lng, CreatedAt: existing.CreatedAt, GeocodedAt: existing.GeocodedAt,
-		MatchedAddress: existing.MatchedAddress, AddressMatch: existing.AddressMatch,
+		AddressMatch: existing.AddressMatch,
 	}
 	if edit.Address != existing.Address {
 		result, err := e.geocode(ctx, edit.Address)
@@ -71,7 +71,7 @@ func (e rosterEditor) updateParticipant(ctx context.Context, existing *models.Pa
 		}
 		participant.Lat, participant.Lng = result.Coords.Lat, result.Coords.Lng
 		participant.GeocodedAt = time.Now()
-		participant.MatchedAddress, participant.AddressMatch = result.FormattedAddress, models.AddressMatchFor(result.Guessed)
+		participant.AddressMatch = models.AddressMatchFor(result.Guessed)
 	}
 	if edit.SetLabels {
 		return e.db.Participants().UpdateWithLabels(ctx, participant, edit.LabelIDs)
@@ -92,7 +92,7 @@ func (e rosterEditor) createDriver(ctx context.Context, edit rosterEdit) (*model
 	driver := &models.Driver{
 		Name: edit.Name, Address: edit.Address, AddressName: edit.AddressName,
 		VehicleCapacity: edit.VehicleCapacity, Lat: result.Coords.Lat, Lng: result.Coords.Lng, GeocodedAt: time.Now(),
-		MatchedAddress: result.FormattedAddress, AddressMatch: models.AddressMatchFor(result.Guessed),
+		AddressMatch: models.AddressMatchFor(result.Guessed),
 	}
 	created, err := e.db.Drivers().CreateManualWithLabels(ctx, driver, edit.LabelIDs)
 	if errors.Is(err, database.ErrDuplicate) {
@@ -106,7 +106,7 @@ func (e rosterEditor) updateDriver(ctx context.Context, existing *models.Driver,
 		ID: existing.ID, Name: edit.Name, Address: edit.Address, AddressName: edit.AddressName,
 		VehicleCapacity: edit.VehicleCapacity, Lat: existing.Lat, Lng: existing.Lng,
 		CreatedAt: existing.CreatedAt, GeocodedAt: existing.GeocodedAt,
-		MatchedAddress: existing.MatchedAddress, AddressMatch: existing.AddressMatch,
+		AddressMatch: existing.AddressMatch,
 	}
 	if edit.Address != existing.Address {
 		result, err := e.geocode(ctx, edit.Address)
@@ -115,7 +115,7 @@ func (e rosterEditor) updateDriver(ctx context.Context, existing *models.Driver,
 		}
 		driver.Lat, driver.Lng = result.Coords.Lat, result.Coords.Lng
 		driver.GeocodedAt = time.Now()
-		driver.MatchedAddress, driver.AddressMatch = result.FormattedAddress, models.AddressMatchFor(result.Guessed)
+		driver.AddressMatch = models.AddressMatchFor(result.Guessed)
 	}
 	if edit.SetLabels {
 		return e.db.Drivers().UpdateWithLabels(ctx, driver, edit.LabelIDs)

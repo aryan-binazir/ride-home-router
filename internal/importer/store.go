@@ -181,7 +181,7 @@ func createBatch(ctx context.Context, kind Kind, rows []Row, selected []bool, w 
 			row := rows[rowIndex]
 			batch[i] = &models.Participant{
 				Name: row.Name, Address: row.Address, AddressName: row.AddressName, Lat: row.Lat, Lng: row.Lng, GeocodedAt: row.GeocodedAt,
-				MatchedAddress: row.MatchedAddress, AddressMatch: models.AddressMatchFor(row.AddressGuessed),
+				AddressMatch: models.AddressMatchFor(row.AddressGuessed),
 			}
 		}
 		batchResult, err := w.UpsertParticipants(ctx, batch)
@@ -196,7 +196,7 @@ func createBatch(ctx context.Context, kind Kind, rows []Row, selected []bool, w 
 			row := rows[rowIndex]
 			batch[i] = &models.Driver{
 				Name: row.Name, Address: row.Address, AddressName: row.AddressName, Lat: row.Lat, Lng: row.Lng, GeocodedAt: row.GeocodedAt, VehicleCapacity: vehicleCapacityForUpsert(row),
-				MatchedAddress: row.MatchedAddress, AddressMatch: models.AddressMatchFor(row.AddressGuessed),
+				AddressMatch: models.AddressMatchFor(row.AddressGuessed),
 			}
 		}
 		batchResult, err := w.UpsertDrivers(ctx, batch)

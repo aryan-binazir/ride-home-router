@@ -952,8 +952,8 @@ func TestHandleGetRouteSession_JSONResponse(t *testing.T) {
 	if resp.Summary.TotalDriversUsed != 1 {
 		t.Fatalf("TotalDriversUsed = %d, want 1", resp.Summary.TotalDriversUsed)
 	}
-	if resp.Summary.TotalDistanceMeters != 2000 {
-		t.Fatalf("TotalDistanceMeters = %f, want 2000", resp.Summary.TotalDistanceMeters)
+	if resp.Summary.TotalDistanceMeters != 0 {
+		t.Fatalf("restored total distance = %f, want 0", resp.Summary.TotalDistanceMeters)
 	}
 	if len(resp.Routes) != 2 {
 		t.Fatalf("len(Routes) = %d, want 2", len(resp.Routes))

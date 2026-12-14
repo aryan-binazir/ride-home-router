@@ -110,8 +110,8 @@ function toggleBulkActions(button) {
     let dialog = null;
     let marker = null;
     const copy = {
-        guessed: {title: 'Address needs a look', note: "Google couldn't find this exactly, so this is its closest guess."},
-        confirmed: {title: 'Address confirmed', note: "You confirmed Google's match for this address."},
+        guessed: {title: 'Address needs a look', note: "Google could not verify this address. Check it before planning."},
+        confirmed: {title: 'Address confirmed', note: "You confirmed this address."},
         verified: {title: 'Address verified', note: 'Google matched this address exactly.'},
     };
     function ensureDialog() {
@@ -122,8 +122,7 @@ function toggleBulkActions(button) {
         dialog.innerHTML = `
       <div class="address-match-body">
         <h3 id="address-match-title" class="address-match-title"></h3>
-        <p class="address-match-line" data-address-entered><span>You entered</span><strong data-address-entered-value></strong></p>
-        <p class="address-match-line"><span data-address-matched-label>We matched it to</span><strong data-address-matched-value></strong></p>
+        <p class="address-match-line" data-address-entered><span>Address</span><strong data-address-entered-value></strong></p>
         <p class="address-match-note" data-address-note></p>
       </div>
       <div class="address-match-actions">
@@ -155,13 +154,9 @@ function toggleBulkActions(button) {
         const box = ensureDialog();
         const match = copy[button.dataset.match] ? button.dataset.match : 'verified';
         const guessed = match === 'guessed';
-        const matched = button.dataset.matched || button.dataset.address;
         box.querySelector('#address-match-title').textContent = copy[match].title;
         box.querySelector('#address-match-title').classList.toggle('is-guessed', guessed);
-        box.querySelector('[data-address-entered]').hidden = !guessed;
         box.querySelector('[data-address-entered-value]').textContent = button.dataset.address;
-        box.querySelector('[data-address-matched-label]').textContent = guessed ? 'We matched it to' : 'Address';
-        box.querySelector('[data-address-matched-value]').textContent = matched;
         box.querySelector('[data-address-note]').textContent = copy[match].note;
         box.querySelector('[data-address-action="close"]').hidden = guessed;
         box.querySelector('[data-address-action="fix"]').hidden = !guessed;

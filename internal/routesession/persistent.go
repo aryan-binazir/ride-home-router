@@ -29,7 +29,14 @@ type persistedState struct {
 }
 
 func encodeState(state *session) ([]byte, error) {
-	return json.Marshal(persistedState{state.originalRoutes, state.currentRoutes, state.dirtyRouteIndexes, state.selectedDrivers, state.driverOrgVehicles, state.activityLocation, state.useMiles, state.routeTime, state.mode, state.reviewerNote})
+	// Keep measurements out of both copies, including on edit and reset.
+	original, current := copyRoutes(state.originalRoutes), copyRoutes(state.currentRoutes)
+	for _, routes := range [][]models.CalculatedRoute{original, current} {
+		for i := range routes {
+			routing.ZeroRouteMetrics(&routes[i])
+		}
+	}
+	return json.Marshal(persistedState{original, current, state.dirtyRouteIndexes, state.selectedDrivers, state.driverOrgVehicles, state.activityLocation, state.useMiles, state.routeTime, state.mode, state.reviewerNote})
 }
 
 func (s *Store) decodeState(ctx context.Context, id string, data []byte) (*session, error) {

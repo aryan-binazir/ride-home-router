@@ -50,7 +50,7 @@ func TestGoogleMapsKeyDatabaseReplacementAndDeletion(t *testing.T) {
 		_, _ = w.Write([]byte(`[{"originIndex":0,"destinationIndex":0,"distanceMeters":100,"duration":"60s","status":{"code":0},"condition":"ROUTE_EXISTS"}]`))
 	}))
 	defer provider.Close()
-	calculator := NewGoogleCalculator(second.DistanceCache(), second.Settings().GoogleMapsKey, second.GoogleUsage()).(*googleCalculator)
+	calculator := NewGoogleCalculator(newMockDistanceCache(), second.Settings().GoogleMapsKey, second.GoogleUsage()).(*googleCalculator)
 	calculator.endpoint = provider.URL
 	calculator.httpClient = provider.Client()
 	a, b := models.Coordinates{Lat: 38, Lng: -77}, models.Coordinates{Lat: 39, Lng: -77}

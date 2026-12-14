@@ -62,8 +62,8 @@ For `make serve` and deployments, the first six values are required. Missing or 
 | `--addr` | Override listen address. |
 | `--allowed-hosts` | Accepted hosts; required for non-loopback listeners. Omit schemes, ports and paths. |
 | `ALLOWED_HOSTS` | Docker value for `--allowed-hosts`. |
-| `GOOGLE_USAGE_SEED` | Existing monthly usage, e.g. `routes=2026-09:7000,route_matrix=2026-09:120,geocoding=2026-09:120`. Other months are ignored. |
-| `ROUTING_ENGINE` | Default `estimate`; `matrix` is for legacy quality comparisons. |
+| `GOOGLE_USAGE_SEED` | Existing monthly usage, e.g. `routes=2026-09:7000,geocoding=2026-09:120`. Other months are ignored. |
+| `ROUTING_ENGINE` | Only `estimate` or unset is accepted. |
 | `TRUST_CF_ACCESS_HEADER` | Default off. Enable only behind trusted Cloudflare Access for feedback attribution. |
 
 With the header trusted, admins set a **Reviewer email** in Settings. That reviewer's saved route edits are recorded for offline analysis, and while **Collect reviewer notes** is on they also get a **Give feedback** button next to Save event to explain their edits; the note is stored with the same record.
@@ -78,7 +78,7 @@ Only GET/HEAD requests to `/sign-in`, `/auth/config`, `/static/*`, `/healthz`, `
 
 To change Clerk instances, preserve Postgres and approved/admin emails, stop old replicas, switch all three Clerk keys together, and verify authorized origins. Users sign in again; access follows verified email, not Clerk IDs. Rotate signing keys consistently across replicas.
 
-The Google key must allow Routes API, Geocoding API and Places API (New). Only admins can save, replace or delete it. Postgres stores it encrypted with AES-256-GCM; the UI never returns it. `GOOGLE_MAPS_API_KEY` is ignored. Replicas read changes without restart. Deleting the key prevents new provider lookups; estimate-based planning can still produce itineraries without timings.
+The Google key must allow Routes API and Geocoding API. Only admins can save, replace or delete it. Postgres stores it encrypted with AES-256-GCM; the UI never returns it. `GOOGLE_MAPS_API_KEY` is ignored. Replicas read changes without restart. Deleting the key prevents new provider lookups; planning can continue without timings while all selected coordinates are fresh.
 
 To rotate the encryption key:
 
@@ -90,7 +90,7 @@ Back up the encryption key separately. Losing it requires restoring it or settin
 
 ### Roster data encryption
 
-With `DATA_ENCRYPTION_KEY` set, every write that changes a participant's or driver's home location (create, edit, import, coordinate refresh) also stores the address, address label, matched address and coordinates sealed with AES-256-GCM in `private_enc`. The plaintext columns are still written and still read, so this stage alone does not protect the data; it prepares the cutover that stops writing plaintext.
+With `DATA_ENCRYPTION_KEY` set, every write that changes a participant's or driver's home location (create, edit, import, coordinate refresh) also stores the address, address label and coordinates sealed with AES-256-GCM in `private_enc`. The plaintext columns are still written and still read, so this stage alone does not protect the data; it prepares the cutover that stops writing plaintext.
 
 To enable it: generate a key with `openssl rand -base64 32`, back it up outside Railway, set it on every replica and deploy. Once only replicas with the key are running, seal the existing rows:
 
@@ -106,17 +106,21 @@ Add a place and add or import riders and drivers. Assign vans, choose a mode and
 
 ## How it runs
 
-The default planner estimates routes locally and respects vehicle capacity. Google measures occupied cars afterward, including a direct driver baseline for detour. Long routes split into requests with at most ten intermediate waypoints. Edits measure changed cars, and reopened live sessions offer per-car timings. Missing keys or exhausted usage leave itineraries available without timings. See the [architecture map](docs/architecture.md) for the planning and import flows.
+The default planner estimates routes locally and respects vehicle capacity. Google measures occupied cars afterward, including a direct driver baseline for detour. Long routes split into requests with at most ten intermediate waypoints. Edits measure changed cars, and reopened live sessions offer per-car timings. When only the measurement fails, the itinerary remains available without timings. See the [architecture map](docs/architecture.md) for the planning and import flows.
 
 Admins can open **Settings → Activity** to see when routes were calculated, grouped by Eastern date. Each successful calculation records one timestamp, even if the plan is never saved. A failed activity write logs a warning and leaves the plan usable. Activity starts with the migration and has no automatic expiry.
 
 Saved events retain handoff text after roster edits. History shows the saved itineraries without requesting new timings. See [event save and History](internal/handlers/events.go).
 
-Postgres reserves Compute Routes, Geocoding and Autocomplete attempts and Compute Route Matrix elements before dispatch, with a default ceiling of 8,000 units per SKU per Pacific-calendar month. Matrix attempts reserve origins × destinations, including retries, under `route_matrix` (Compute Route Matrix Essentials). Seed prior usage when deploying mid-month. This ledger does not cover other applications. Matrix mode retains cached distances and four concurrent distance preparations. Its 60,000-uncached-element calculation limit is also subject to the remaining monthly element allowance; one large calculation can exhaust that allowance. See the [routing decision](docs/adr/0006-routing-cost-and-google-terms.md).
+Postgres reserves Compute Routes and Geocoding attempts before dispatch, with a default ceiling of 8,000 units per SKU per Pacific-calendar month. Seed prior usage when deploying mid-month. This ledger does not cover other applications.
 
-The planner tries to refresh coordinates at least 30 days old within a five-second budget. Failed refreshes retain prior coordinates. Geocoding and autocomplete share provider cooldowns of up to 15 minutes. See [coordinate refresh](internal/handlers/route_calculation.go) and [provider cooldown](internal/postgres/provider_throttle.go).
+### Google Maps retention
 
-Postgres persists route sessions and imports across restarts and replicas. Route sessions expire after eight idle hours and imports after 30 idle minutes. Limits are 256 active route sessions and four active imports. At capacity, a new route session can evict the earliest-expiring unlocked active session. See [workflow capacity and expiry](internal/postgres/workflows.go).
+The shared roster reuses geocodes for 27 days from lookup. [Planning](internal/handlers/route_calculation.go) refreshes missing or expired points within a five-second budget. If a lookup or write fails, retry planning. Successful refreshes survive the retry. Editing a name or opening a session never renews the original lookup.
+
+Google distances, durations and calculated stop times stay in the live view. Shared handoffs use the entered time and street addresses. Address review confirms the entered text. See the [routing decision](docs/adr/0006-routing-cost-and-google-terms.md).
+
+Postgres persists route sessions and imports across restarts and replicas. Route sessions expire after eight idle hours and imports after 30 idle minutes. Both have a hard limit of 24 hours from creation. Limits are 256 active route sessions and four active imports. At capacity, a new route session can evict the earliest-expiring unlocked active session. See [workflow capacity and expiry](internal/postgres/workflows.go).
 
 CSV/XLSX imports geocode on the server. Parsed workflow payloads are capped at 24 MiB; valid rows can be saved despite invalid rows. Workers continue without a browser, recover after restart and allow up to nine Google attempts per unique address, with shared cooldowns. Exhausted addresses require a new import or reapplied mapping.
 
@@ -129,6 +133,12 @@ The [Dockerfile](Dockerfile) packages server and `migrate` binaries for amd64/ar
 Run exactly `migrate` as the pre-deploy command; failure must block deployment. Direct server startup does not migrate. `/healthz` aliases `/api/v1/ready` and requires the exact embedded migration version; `/api/v1/health` checks database connectivity. Old images become unready after newer schema migrations. Keep image/schema versions compatible during deployment and rollback.
 
 [railway.toml](railway.toml) configures Docker, migrations, `/healthz` and 30-second draining. Railway supplies `PORT`; include the public hostname and `healthcheck.railway.app` in `ALLOWED_HOSTS`. Keep the default start command; no app volume.
+
+### Retention rollout and recovery
+
+Stop old replicas before [migration 20261214030000](migrations/20261214030000_map_retention.up.sql). It discards in-progress routes and imports, drops the legacy matrix cache and formatted address columns, clears encrypted shadow copies, and removes historical metrics, stop ETAs and navigation links. Saved itineraries and entered addresses survive. A downgrade cannot recover purged values. Re-run `migrate encrypt-roster` when using roster encryption. Expiry clears the affected shadow copy until the next seal.
+
+The server runs `SELECT purge_expired_map_data();` at startup and every five minutes, including archived roster rows and expired workflows. Monitor cleanup errors. Schedule the same SQL independently while the app is offline and run it before reopening a restored database. Review backup, WAL, replica, export and log retention separately. A backup of a 27-day-old point has very little time left. Exclude or scrub restricted values in retained copies. Legacy confirmed or autocompleted text in ordinary address fields has no reliable provenance and needs operator review.
 
 ## Migrations
 

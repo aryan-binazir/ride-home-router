@@ -763,31 +763,13 @@
     }
 
     function getLocationValue(location) {
-        const lat = parseNumber(location?.lat);
-        const lng = parseNumber(location?.lng);
-        if (lat !== null && lng !== null) {
-            return `${lat},${lng}`;
-        }
-
-        const address = (location?.address || '').trim();
-        return address || null;
-    }
-
-    function getLocationDedupKey(location) {
-        const lat = parseNumber(location?.lat);
-        const lng = parseNumber(location?.lng);
-        if (lat !== null && lng !== null) {
-            return `${lat.toFixed(5)},${lng.toFixed(5)}`;
-        }
-
-        const address = (location?.address || '').trim();
-        return address ? address.toLowerCase() : null;
+        return (location?.address || '').trim() || null;
     }
 
     function dedupeStopsByLocation(stops) {
         let previous = null;
         return stops.filter(stop => {
-            const dedupKey = getLocationDedupKey(stop);
+            const dedupKey = getLocationValue(stop)?.toLowerCase();
             const duplicate = dedupKey && dedupKey === previous;
             previous = dedupKey;
             return !duplicate;
@@ -848,48 +830,29 @@
             return baseTime;
         }
 
-        function readStops(routeCard, context, includeEtas = true) {
-            const routeDurationSecs = parseNumber(routeCard.dataset.routeDurationSecs);
-            return Array.from(routeCard.querySelectorAll('.stop-item')).map(item => ({
-                element: item,
-                name: item.dataset.participantName,
-                address: item.dataset.participantAddress,
-                addressName: item.dataset.participantAddressName,
-                lat: item.dataset.participantLat,
-                lng: item.dataset.participantLng,
-                time: includeEtas ? getStopEta(
-                    context.baseTime,
-                    parseNumber(item.dataset.stopCumulativeDurationSecs),
-                    routeDurationSecs,
-                    context.mode,
-                    formatTime,
-                ) : '',
-            }));
-        }
-
         function readContainerContext(container) {
             return {
                 activityLocationName: container.dataset.activityLocationName,
                 activityLocation: {
                     address: container.dataset.activityLocationAddress,
-                    lat: container.dataset.activityLocationLat,
-                    lng: container.dataset.activityLocationLng,
                 },
                 baseTime: parseRouteTime(container.dataset.routeTime),
                 mode: container.dataset.routeMode || 'dropoff',
             };
         }
 
-        function readRouteCard(routeCard, context, includeEtas = true) {
+        function readRouteCard(routeCard) {
             return {
                 driverName: routeCard.dataset.driverName,
                 driverLocation: {
                     address: routeCard.dataset.driverAddress,
                     addressName: routeCard.dataset.driverAddressName,
-                    lat: routeCard.dataset.driverLat,
-                    lng: routeCard.dataset.driverLng,
                 },
-                stops: readStops(routeCard, context, includeEtas),
+                stops: Array.from(routeCard.querySelectorAll('.stop-item'), item => ({
+                    name: item.dataset.participantName,
+                    address: item.dataset.participantAddress,
+                    addressName: item.dataset.participantAddressName,
+                })),
             };
         }
 
@@ -901,8 +864,7 @@
             }
 
             route.stops.forEach((stop, index) => {
-                const prefix = stop.time ? `${stop.time} - ` : '';
-                text += `${index + 1}. ${prefix}${stop.name}`;
+                text += `${index + 1}. ${stop.name}`;
                 if (!isParentCopy && stop.address) {
                     text += ` - ${formatDisplayAddress(stop)}`;
                 }
@@ -917,8 +879,8 @@
                     context.mode,
                     { navigation: true },
                 );
-                if (mapsUrls.length <= 1) {
-                    text += `\nMaps: ${mapsUrls[0] || ''}\n`;
+                if (mapsUrls.length === 1) {
+                    text += `\nMaps: ${mapsUrls[0]}\n`;
                 } else {
                     mapsUrls.forEach((url, index) => {
                         text += `\nMaps leg ${index + 1} of ${mapsUrls.length}: ${url}\n`;
@@ -949,7 +911,7 @@
 
         function routeText(routeCard, audience) {
             const context = readContainerContext(routeCard.closest('.routes-container'));
-            return formatHandoffText(context, [readRouteCard(routeCard, context)], audience);
+            return formatHandoffText(context, [readRouteCard(routeCard)], audience);
         }
 
         async function copyRoute(routeCard, audience = 'driver') {
@@ -964,7 +926,7 @@
             if (routeCards.length === 0) return false;
 
             const context = readContainerContext(container);
-            const routes = routeCards.map(routeCard => readRouteCard(routeCard, context));
+            const routes = routeCards.map(readRouteCard);
             return copyToClipboard(formatHandoffText(context, routes, 'driver'));
         }
 
@@ -975,7 +937,7 @@
             if (!container) return false;
 
             const context = readContainerContext(container);
-            const route = readRouteCard(routeCard, context, false);
+            const route = readRouteCard(routeCard);
             const [mapsUrl] = generateMapsUrls(
                 context.activityLocation,
                 route.driverLocation,
@@ -1013,9 +975,12 @@
                 const endpoint = routeCard.querySelector?.('.end-eta');
                 const duration = parseNumber(routeCard.dataset.routeDurationSecs);
                 if (endpoint) endpoint.textContent = getStopEta(context.baseTime, duration, duration, context.mode, formatTime);
-                readStops(routeCard, context).forEach(stop => {
-                    const etaElement = stop.element.querySelector('.stop-eta');
-                    if (etaElement) etaElement.textContent = stop.time || '';
+                Array.from(routeCard.querySelectorAll('.stop-item')).forEach(item => {
+                    const etaElement = item.querySelector('.stop-eta');
+                    if (etaElement) etaElement.textContent = getStopEta(
+                        context.baseTime, parseNumber(item.dataset.stopCumulativeDurationSecs),
+                        duration, context.mode, formatTime,
+                    );
                 });
             });
         }
@@ -1675,13 +1640,13 @@
 
             if (mode === 'pickup') {
                 if (label) label.textContent = 'Arrive at activity location by';
-                if (help) help.textContent = 'Pickup routes end at the activity location. Stop times in the copied lists count back from this time.';
+                if (help) help.textContent = 'Pickup routes end at the activity location. Displayed stop times count back from this time.';
                 if (input) input.setAttribute('aria-label', 'Arrive at activity location by');
                 return;
             }
 
             if (label) label.textContent = 'Depart activity location at';
-            if (help) help.textContent = 'Dropoff routes start at the activity location. Stop times in the copied lists count forward from this time.';
+            if (help) help.textContent = 'Dropoff routes start at the activity location. Displayed stop times count forward from this time.';
             if (input) input.setAttribute('aria-label', 'Depart activity location at');
         }
 

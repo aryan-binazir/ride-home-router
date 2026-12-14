@@ -20,6 +20,9 @@ const activityLocationColumns = `id, name, address, lat, lng, deleted_at, COALES
 func scanActivityLocation(scanner interface{ Scan(dest ...any) error }) (models.ActivityLocation, error) {
 	var loc models.ActivityLocation
 	err := scanner.Scan(&loc.ID, &loc.Name, &loc.Address, &loc.Lat, &loc.Lng, &loc.DeletedAt, &loc.GeocodedAt)
+	if !models.CoordinatesFresh(loc.GeocodedAt, time.Now()) {
+		loc.Lat, loc.Lng = 0, 0
+	}
 	return loc, err
 }
 

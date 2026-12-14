@@ -1960,53 +1960,6 @@ tfoot td {
   background: currentColor;
 }
 
-.address-autocomplete-wrapper {
-  position: relative;
-}
-
-.address-suggestions {
-  position: absolute;
-  top: calc(100% + 3px);
-  right: 0;
-  left: 0;
-  z-index: 30;
-  overflow: hidden;
-  border: 1px solid var(--line-2);
-  border-radius: 5px;
-  background: var(--pane);
-}
-
-.address-suggestions:empty {
-  display: none;
-}
-
-.address-suggestion {
-  display: block;
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: var(--pane);
-  color: var(--ink);
-  cursor: pointer;
-  font-size: 12px;
-  text-align: left;
-}
-
-.address-suggestion:last-child {
-  border-bottom: 0;
-}
-
-.address-suggestion:hover {
-  background: var(--field-2);
-}
-
-.address-no-results {
-  padding: 8px 10px;
-  color: var(--ink-3);
-  font-size: 12px;
-}
-
 .ui-select {
   position: relative;
 }
@@ -2668,16 +2621,6 @@ tfoot td {
 }
 
 button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; cursor: progress; }
-
-.address-attribution {
-  display: flex;
-  justify-content: flex-end;
-  padding: 5px 10px 5px 10px;
-}
-.address-attribution img {
-  height: 18px;
-  width: auto;
-}
 
 .planner-roster-dialog {
   width: min(720px, calc(100vw - 32px));

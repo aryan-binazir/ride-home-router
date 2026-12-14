@@ -17,11 +17,14 @@ type driverRepository struct {
 	cipher *credentials.Cipher
 }
 
-const driverColumns = `id, name, address, COALESCE(address_name, ''), lat, lng, vehicle_capacity, created_at, updated_at, deleted_at, COALESCE(geocoded_at, '0001-01-01 UTC'::timestamptz), matched_address, address_match`
+const driverColumns = `id, name, address, COALESCE(address_name, ''), lat, lng, vehicle_capacity, created_at, updated_at, deleted_at, COALESCE(geocoded_at, '0001-01-01 UTC'::timestamptz), address_match`
 
 func scanDriver(scanner interface{ Scan(dest ...any) error }) (models.Driver, error) {
 	var d models.Driver
-	err := scanner.Scan(&d.ID, &d.Name, &d.Address, &d.AddressName, &d.Lat, &d.Lng, &d.VehicleCapacity, &d.CreatedAt, &d.UpdatedAt, &d.DeletedAt, &d.GeocodedAt, &d.MatchedAddress, &d.AddressMatch)
+	err := scanner.Scan(&d.ID, &d.Name, &d.Address, &d.AddressName, &d.Lat, &d.Lng, &d.VehicleCapacity, &d.CreatedAt, &d.UpdatedAt, &d.DeletedAt, &d.GeocodedAt, &d.AddressMatch)
+	if !models.CoordinatesFresh(d.GeocodedAt, time.Now()) {
+		d.Lat, d.Lng = 0, 0
+	}
 	return d, err
 }
 
@@ -96,8 +99,8 @@ func collectDrivers(rows *sql.Rows) ([]models.Driver, error) {
 }
 
 const insertDriver = `
-	INSERT INTO drivers (name, address, address_name, lat, lng, vehicle_capacity, created_at, updated_at, geocoded_at, matched_address, address_match, private_enc)
-	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12)
+	INSERT INTO drivers (name, address, address_name, lat, lng, vehicle_capacity, created_at, updated_at, geocoded_at, address_match, private_enc)
+	VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11)
 	RETURNING id`
 
 func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
@@ -125,7 +128,7 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 				return 0, err
 			}
 			err = tx.QueryRowContext(ctx, insertDriver,
-				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, capacity, now, now, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch), sealed,
+				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, capacity, now, now, d.GeocodedAt, addressMatchOrVerified(d.AddressMatch), sealed,
 			).Scan(&id)
 			if err == nil {
 				d.VehicleCapacity = capacity
@@ -140,19 +143,19 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 			return tx.ExecContext(ctx, `
 				UPDATE drivers
 				SET name = $1, address = $2, address_name = NULLIF($3, ''), lat = $4, lng = $5, vehicle_capacity = $6, updated_at = $7, geocoded_at = $9,
-				    matched_address = $10, address_match = $11, private_enc = $12
+				    address_match = $10, private_enc = $11
 				WHERE id = $8 AND deleted_at IS NULL`,
-				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, d.VehicleCapacity, now, d.ID, d.GeocodedAt, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch), sealed)
+				d.Name, d.Address, d.AddressName, d.Lat, d.Lng, d.VehicleCapacity, now, d.ID, d.GeocodedAt, addressMatchOrVerified(d.AddressMatch), sealed)
 		},
 		importUpdate: func(ctx context.Context, tx *sql.Tx, id int64, d *models.Driver, now time.Time) (rosterPrivate, bool, error) {
 			return scanRosterPrivate(tx.QueryRowContext(ctx, `
 				UPDATE drivers
 				SET address_name = COALESCE(NULLIF($1, ''), address_name),
 				    vehicle_capacity = CASE WHEN $2 > 0 THEN $2 ELSE vehicle_capacity END,
-				    updated_at = $3, matched_address = $5, address_match = $6, private_enc = NULL
+				    updated_at = $3, address_match = $5, private_enc = NULL
 				WHERE id = $4 AND deleted_at IS NULL
 				RETURNING `+rosterPrivateColumns,
-				d.AddressName, d.VehicleCapacity, now, id, d.MatchedAddress, addressMatchOrVerified(d.AddressMatch)))
+				d.AddressName, d.VehicleCapacity, now, id, addressMatchOrVerified(d.AddressMatch)))
 		},
 		fields: func(d *models.Driver) rosterFields {
 			return rosterFields{id: &d.ID, createdAt: &d.CreatedAt, updatedAt: &d.UpdatedAt}
@@ -163,7 +166,7 @@ func (r *driverRepository) writes() rosterWriteCore[models.Driver] {
 // seal is the private_enc for a statement that stores d's home location unchanged.
 func (r *driverRepository) seal(d *models.Driver) (sql.NullString, error) {
 	return sealRosterValue(r.cipher, driverPrivate.purpose, rosterPrivate{
-		Address: d.Address, AddressName: d.AddressName, MatchedAddress: d.MatchedAddress, Lat: d.Lat, Lng: d.Lng,
+		Address: d.Address, AddressName: d.AddressName, Lat: d.Lat, Lng: d.Lng,
 	})
 }
 

@@ -61,11 +61,11 @@ func TestRosterWritesSealHomeLocationWithTheDataKey(t *testing.T) {
 	store, conn, url := openRosterEncryptionStore(t)
 	ctx := t.Context()
 
-	rider, err := store.Participants().CreateWithLabels(ctx, &models.Participant{Name: "Rider", Address: "1 Home Road", AddressName: "Home", MatchedAddress: "1 Home Rd, Town", Lat: 35.1, Lng: -78.1}, nil)
+	rider, err := store.Participants().CreateWithLabels(ctx, &models.Participant{Name: "Rider", Address: "1 Home Road", AddressName: "Home", Lat: 35.1, Lng: -78.1}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"1 Home Road","address_name":"Home","matched_address":"1 Home Rd, Town","lat":35.1,"lng":-78.1}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"1 Home Road","address_name":"Home","lat":35.1,"lng":-78.1}`; got != want {
 		t.Fatalf("sealed rider after create = %s, want %s", got, want)
 	}
 	var envelope string
@@ -77,11 +77,11 @@ func TestRosterWritesSealHomeLocationWithTheDataKey(t *testing.T) {
 		t.Fatal("the credential key opened roster data")
 	}
 
-	rider.Address, rider.AddressName, rider.MatchedAddress = "2 New Road", "", ""
+	rider.Address, rider.AddressName = "2 New Road", ""
 	if _, err := store.Participants().Update(ctx, rider); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"","matched_address":"","lat":35.1,"lng":-78.1}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"","lat":35.1,"lng":-78.1}`; got != want {
 		t.Fatalf("sealed rider after update = %s, want %s", got, want)
 	}
 
@@ -91,14 +91,14 @@ func TestRosterWritesSealHomeLocationWithTheDataKey(t *testing.T) {
 	if err := store.Participants().UpdateCoordinates(ctx, rider.ID, "1 Home Road", models.Coordinates{Lat: 1, Lng: 1}, time.Now()); err == nil {
 		t.Fatal("coordinates attached to an address that had changed")
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"","matched_address":"","lat":36.5,"lng":-79.5}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"","lat":36.5,"lng":-79.5}`; got != want {
 		t.Fatalf("sealed rider after coordinate refresh = %s, want %s", got, want)
 	}
 
-	if _, err := store.Participants().UpsertBatch(ctx, []*models.Participant{{Name: "Rider", Address: "2 New Road", AddressName: "Grandma", MatchedAddress: "2 New Rd, Town", Lat: 9, Lng: 9}}); err != nil {
+	if _, err := store.Participants().UpsertBatch(ctx, []*models.Participant{{Name: "Rider", Address: "2 New Road", AddressName: "Grandma", Lat: 9, Lng: 9}}); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"Grandma","matched_address":"2 New Rd, Town","lat":36.5,"lng":-79.5}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"2 New Road","address_name":"Grandma","lat":36.5,"lng":-79.5}`; got != want {
 		t.Fatalf("sealed rider after import update = %s, want %s", got, want)
 	}
 
@@ -109,7 +109,7 @@ func TestRosterWritesSealHomeLocationWithTheDataKey(t *testing.T) {
 	if err := store.Drivers().UpdateCoordinates(ctx, driver.ID, "5 Driver Lane", models.Coordinates{Lat: 35.6, Lng: -78.6}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", driver.ID), `{"address":"5 Driver Lane","address_name":"","matched_address":"","lat":35.6,"lng":-78.6}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", driver.ID), `{"address":"5 Driver Lane","address_name":"","lat":35.6,"lng":-78.6}`; got != want {
 		t.Fatalf("sealed driver = %s, want %s", got, want)
 	}
 
@@ -177,15 +177,15 @@ func TestEncryptRosterSealsMissingAndStaleRows(t *testing.T) {
 		t.Fatalf("EncryptRoster() = %+v, want 3 sealed (missing rider, archived driver, stale rider) and 1 current", result)
 	}
 	for id, want := range map[int64]string{
-		before.ID:  `{"address":"1 Old Road","address_name":"","matched_address":"","lat":1,"lng":2}`,
-		current.ID: `{"address":"7 Fresh Road","address_name":"","matched_address":"","lat":5,"lng":6}`,
-		stale.ID:   `{"address":"9 Second Road","address_name":"","matched_address":"","lat":7,"lng":8}`,
+		before.ID:  `{"address":"1 Old Road","address_name":"","lat":1,"lng":2}`,
+		current.ID: `{"address":"7 Fresh Road","address_name":"","lat":5,"lng":6}`,
+		stale.ID:   `{"address":"9 Second Road","address_name":"","lat":7,"lng":8}`,
 	} {
 		if got := sealedRosterRow(t, conn, "participants", "participant_private", id); got != want {
 			t.Fatalf("participant %d sealed = %s, want %s", id, got, want)
 		}
 	}
-	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", archived.ID), `{"address":"3 Gone Road","address_name":"","matched_address":"","lat":3,"lng":4}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", archived.ID), `{"address":"3 Gone Road","address_name":"","lat":3,"lng":4}`; got != want {
 		t.Fatalf("archived driver sealed = %s, want %s", got, want)
 	}
 	if again, err := store.EncryptRoster(ctx); err != nil || again.Sealed != 0 || again.Current != 4 {
@@ -261,7 +261,7 @@ func TestRosterWriteRollsBackWhenSealingFails(t *testing.T) {
 	if err := store.Participants().UpdateCoordinates(ctx, rider.ID, "1 Home Road", models.Coordinates{Lat: math.NaN(), Lng: 3}, time.Now()); err == nil {
 		t.Fatal("unsealable coordinates were stored")
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"1 Home Road","address_name":"","matched_address":"","lat":1,"lng":2}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"1 Home Road","address_name":"","lat":1,"lng":2}`; got != want {
 		t.Fatalf("sealed rider after failed write = %s, want %s", got, want)
 	}
 	read, err := store.Participants().GetByID(ctx, rider.ID)
@@ -301,20 +301,19 @@ func TestImportCommitSealsRosterRowsInsideTheWorkflowTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"4 Import Road","address_name":"","matched_address":"","lat":4,"lng":5}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "participants", "participant_private", rider.ID), `{"address":"4 Import Road","address_name":"","lat":4,"lng":5}`; got != want {
 		t.Fatalf("sealed imported rider = %s, want %s", got, want)
 	}
-	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", driver.ID), `{"address":"6 Import Road","address_name":"","matched_address":"","lat":6,"lng":7}`; got != want {
+	if got, want := sealedRosterRow(t, conn, "drivers", "driver_private", driver.ID), `{"address":"6 Import Road","address_name":"","lat":6,"lng":7}`; got != want {
 		t.Fatalf("sealed imported driver = %s, want %s", got, want)
 	}
 }
 
 type rosterHome struct {
-	Address        string  `json:"address"`
-	AddressName    string  `json:"address_name"`
-	MatchedAddress string  `json:"matched_address"`
-	Lat            float64 `json:"lat"`
-	Lng            float64 `json:"lng"`
+	Address     string  `json:"address"`
+	AddressName string  `json:"address_name"`
+	Lat         float64 `json:"lat"`
+	Lng         float64 `json:"lng"`
 }
 
 // rosterKindWrites runs each store write for one roster table, so both tables' statements face the same checks.
@@ -332,20 +331,20 @@ func rosterKinds(ctx context.Context) []rosterKindWrites {
 		{
 			table: "participants", purpose: "participant_private",
 			create: func(store *postgres.Store, name string, h rosterHome) (int64, error) {
-				p, err := store.Participants().Create(ctx, &models.Participant{Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng})
+				p, err := store.Participants().Create(ctx, &models.Participant{Name: name, Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng})
 				if err != nil {
 					return 0, err
 				}
 				return p.ID, nil
 			},
 			update: func(store *postgres.Store, id int64, name string, h rosterHome) error {
-				_, err := store.Participants().Update(ctx, &models.Participant{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng})
+				_, err := store.Participants().Update(ctx, &models.Participant{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng})
 				return err
 			},
 			importRows: func(store *postgres.Store, names []string, homes []rosterHome) ([]int64, error) {
 				rows := make([]*models.Participant, len(homes))
 				for i, h := range homes {
-					rows[i] = &models.Participant{Name: names[i], Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng}
+					rows[i] = &models.Participant{Name: names[i], Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng}
 				}
 				_, err := store.Participants().UpsertBatch(ctx, rows)
 				ids := make([]int64, len(rows))
@@ -361,20 +360,20 @@ func rosterKinds(ctx context.Context) []rosterKindWrites {
 		{
 			table: "drivers", purpose: "driver_private",
 			create: func(store *postgres.Store, name string, h rosterHome) (int64, error) {
-				d, err := store.Drivers().Create(ctx, &models.Driver{Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
+				d, err := store.Drivers().Create(ctx, &models.Driver{Name: name, Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
 				if err != nil {
 					return 0, err
 				}
 				return d.ID, nil
 			},
 			update: func(store *postgres.Store, id int64, name string, h rosterHome) error {
-				_, err := store.Drivers().Update(ctx, &models.Driver{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
+				_, err := store.Drivers().Update(ctx, &models.Driver{ID: id, Name: name, Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng, VehicleCapacity: 4})
 				return err
 			},
 			importRows: func(store *postgres.Store, names []string, homes []rosterHome) ([]int64, error) {
 				rows := make([]*models.Driver, len(homes))
 				for i, h := range homes {
-					rows[i] = &models.Driver{Name: names[i], Address: h.Address, AddressName: h.AddressName, MatchedAddress: h.MatchedAddress, Lat: h.Lat, Lng: h.Lng}
+					rows[i] = &models.Driver{Name: names[i], Address: h.Address, AddressName: h.AddressName, Lat: h.Lat, Lng: h.Lng}
 				}
 				_, err := store.Drivers().UpsertBatch(ctx, rows)
 				ids := make([]int64, len(rows))
@@ -408,8 +407,8 @@ func TestEveryRosterWritePathSealsTheHomeLocationTheRowHolds(t *testing.T) {
 				t.Helper()
 				var stored, sealed rosterHome
 				var envelope *string
-				if err := conn.QueryRow(ctx, `SELECT address, COALESCE(address_name, ''), matched_address, lat, lng, private_enc FROM `+kind.table+` WHERE id = $1`, id).
-					Scan(&stored.Address, &stored.AddressName, &stored.MatchedAddress, &stored.Lat, &stored.Lng, &envelope); err != nil {
+				if err := conn.QueryRow(ctx, `SELECT address, COALESCE(address_name, ''), lat, lng, private_enc FROM `+kind.table+` WHERE id = $1`, id).
+					Scan(&stored.Address, &stored.AddressName, &stored.Lat, &stored.Lng, &envelope); err != nil {
 					t.Fatalf("%s: %v", path, err)
 				}
 				if stored != want {
@@ -445,7 +444,7 @@ func TestEveryRosterWritePathSealsTheHomeLocationTheRowHolds(t *testing.T) {
 				}
 			}
 
-			home := rosterHome{Address: "1 Home Road", AddressName: "Home", MatchedAddress: "1 Home Rd, Town", Lat: 35.1, Lng: -78.1}
+			home := rosterHome{Address: "1 Home Road", AddressName: "Home", Lat: 35.1, Lng: -78.1}
 			id, err := kind.create(store, "Pat", home)
 			must("create", err)
 			requireSealed("create", id, home)
@@ -454,36 +453,35 @@ func TestEveryRosterWritePathSealsTheHomeLocationTheRowHolds(t *testing.T) {
 			must("update", kind.update(store, id, "Pat", home))
 			requireSealed("update", id, home)
 
-			// An import owns the label and the matched address; the address and coordinates stay the row's own.
+			// An import owns the label. The address and coordinates stay the row's own.
 			ids, err := kind.importRows(store, []string{"Pat", "Imported"}, []rosterHome{
-				{Address: "2 New Road", AddressName: "Grandma", MatchedAddress: "2 New Rd, Town", Lat: 9, Lng: 9},
-				{Address: "3 Import Road", MatchedAddress: "3 Import Rd, Town", Lat: 3, Lng: 4},
+				{Address: "2 New Road", AddressName: "Grandma", Lat: 9, Lng: 9},
+				{Address: "3 Import Road", Lat: 3, Lng: 4},
 			})
 			must("import", err)
 			if ids[0] != id {
 				t.Fatal("import update: the import did not update the existing row")
 			}
-			home.AddressName, home.MatchedAddress = "Grandma", "2 New Rd, Town"
+			home.AddressName = "Grandma"
 			requireSealed("import update", id, home)
-			requireSealed("import insert", ids[1], rosterHome{Address: "3 Import Road", MatchedAddress: "3 Import Rd, Town", Lat: 3, Lng: 4})
+			requireSealed("import insert", ids[1], rosterHome{Address: "3 Import Road", Lat: 3, Lng: 4})
 
 			_, err = kind.importRows(store, []string{"Pat"}, []rosterHome{{Address: "2 New Road", Lat: 9, Lng: 9}})
 			must("import update without a label", err)
-			home.MatchedAddress = ""
 			requireSealed("import update without a label", id, home)
 
 			// One file can name the same person twice, updating a row twice or updating a row it has just inserted.
 			ids, err = kind.importRows(store, []string{"Pat", "Twice", "Pat", "Twice"}, []rosterHome{
 				{Address: "2 New Road", AddressName: "First"},
 				{Address: "4 Twice Road", Lat: 1, Lng: 2},
-				{Address: "2 New Road", AddressName: "Second", MatchedAddress: "2 New Rd"},
+				{Address: "2 New Road", AddressName: "Second"},
 				{Address: "4 Twice Road", AddressName: "Later"},
 			})
 			must("import with repeated rows", err)
 			if ids[1] != ids[3] {
 				t.Fatal("import with repeated rows: the repeated new row was inserted twice")
 			}
-			home.AddressName, home.MatchedAddress = "Second", "2 New Rd"
+			home.AddressName = "Second"
 			requireSealed("import updating a row twice", id, home)
 			requireSealed("import updating a row it inserted", ids[1], rosterHome{Address: "4 Twice Road", AddressName: "Later", Lat: 1, Lng: 2})
 

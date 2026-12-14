@@ -1,20 +1,4 @@
 {{define "address_input"}}
-<div class="address-autocomplete-wrapper">
-    <input type="text"
-           name="address" aria-label="Address"
-           class="form-input"
-           value="{{.}}"
-           placeholder="Start typing an address…"
-           hx-get="/api/v1/address-search"
-           hx-trigger="input delay:500ms"
-           hx-target="next .address-suggestions"
-           hx-swap="innerHTML"
-           hx-sync="this:replace"
-           hx-disabled-elt="unset"
-           hx-include="this" hx-indicator="closest .address-autocomplete-wrapper"
-           autocomplete="off"
-           required>
-    <span class="htmx-indicator">Looking up address…</span>
-    <div class="address-suggestions"></div>
-</div>
+<input type="text" name="address" aria-label="Address" class="form-input"
+       value="{{.}}" placeholder="Enter a full address" autocomplete="off" required>
 {{end}}

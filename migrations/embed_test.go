@@ -32,8 +32,8 @@ func TestLatestVersionMatchesNewestEmbeddedMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LatestVersion() error = %v", err)
 	}
-	if version != 20261213010000 {
-		t.Fatalf("LatestVersion() = %d, want 20261213010000", version)
+	if version != 20261214030000 {
+		t.Fatalf("LatestVersion() = %d, want 20261214030000", version)
 	}
 }
 
@@ -100,8 +100,8 @@ func TestVersionReportsLatestCleanMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version() error = %v", err)
 	}
-	if version != 20261213010000 || dirty {
-		t.Fatalf("Version() = (%d, %t), want (20261213010000, false)", version, dirty)
+	if version != 20261214030000 || dirty {
+		t.Fatalf("Version() = (%d, %t), want (20261214030000, false)", version, dirty)
 	}
 }
 
@@ -190,8 +190,8 @@ func TestVersionSupportsQuotedSchemaNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version() in quoted schema error = %v", err)
 	}
-	if version != 20261213010000 || dirty {
-		t.Fatalf("Version() in quoted schema = (%d, %t), want (20261213010000, false)", version, dirty)
+	if version != 20261214030000 || dirty {
+		t.Fatalf("Version() in quoted schema = (%d, %t), want (20261214030000, false)", version, dirty)
 	}
 }
 
@@ -205,8 +205,8 @@ func TestDownRollsBackExactlyOneMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version() after Down error = %v", err)
 	}
-	if version != 20261213000000 || dirty {
-		t.Fatalf("Version() after Down = (%d, %t), want (20261213000000, false)", version, dirty)
+	if version != 20261213010000 || dirty {
+		t.Fatalf("Version() after Down = (%d, %t), want (20261213010000, false)", version, dirty)
 	}
 
 	if err := migrations.Run(t.Context(), databaseURL); err != nil {
@@ -216,14 +216,14 @@ func TestDownRollsBackExactlyOneMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Version() after Run error = %v", err)
 	}
-	if version != 20261213010000 || dirty {
-		t.Fatalf("Version() after Run = (%d, %t), want (20261213010000, false)", version, dirty)
+	if version != 20261214030000 || dirty {
+		t.Fatalf("Version() after Run = (%d, %t), want (20261214030000, false)", version, dirty)
 	}
 }
 
 func TestDownRefusesDisabledMigrationWithoutChangingVersion(t *testing.T) {
 	databaseURL := postgrestest.DatabaseURL(t)
-	for range 18 {
+	for range 19 {
 		if err := migrations.Down(t.Context(), databaseURL); err != nil {
 			t.Fatalf("Down() to baseline error = %v", err)
 		}
@@ -344,7 +344,7 @@ func TestRunRefusesDirtyStateWithRecoveryGuidance(t *testing.T) {
 	}
 
 	err = migrations.Run(t.Context(), databaseURL)
-	for _, want := range []string{"dirty at version 20261213010000", "repair or restore"} {
+	for _, want := range []string{"dirty at version 20261214030000", "repair or restore"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Run() dirty-state error = %v, want containing %q", err, want)
 		}
@@ -578,7 +578,7 @@ func clearCredentialStorageForLaterMigrations(t *testing.T, connection *pgx.Conn
 
 func TestDownPreservesConfiguredGoogleMapsKey(t *testing.T) {
 	databaseURL := postgrestest.DatabaseURL(t)
-	for range 12 {
+	for range 13 {
 		if err := migrations.Down(t.Context(), databaseURL); err != nil {
 			t.Fatalf("Down() to Google Maps key migration: %v", err)
 		}
@@ -615,7 +615,7 @@ func TestDownPreservesConfiguredGoogleMapsKey(t *testing.T) {
 
 func TestGeocodeFreshnessMigrationBackfillsAndRollsBack(t *testing.T) {
 	databaseURL := postgrestest.DatabaseURL(t)
-	for range 10 {
+	for range 11 {
 		if err := migrations.Down(t.Context(), databaseURL); err != nil {
 			t.Fatal(err)
 		}
@@ -644,11 +644,11 @@ func TestGeocodeFreshnessMigrationBackfillsAndRollsBack(t *testing.T) {
 			t.Fatalf("%s backfill=%v %v", table, fresh, err)
 		}
 	}
-	var fresh bool
-	if err := conn.QueryRow(t.Context(), `SELECT cached_at > now()-interval '1 minute' FROM distance_cache`).Scan(&fresh); err != nil || !fresh {
-		t.Fatalf("cache backfill=%v %v", fresh, err)
+	var removed bool
+	if err := conn.QueryRow(t.Context(), `SELECT to_regclass(current_schema() || '.distance_cache') IS NULL`).Scan(&removed); err != nil || !removed {
+		t.Fatalf("legacy distance cache still present: %v", err)
 	}
-	for range 10 {
+	for range 11 {
 		if err := migrations.Down(t.Context(), databaseURL); err != nil {
 			t.Fatal(err)
 		}
@@ -721,7 +721,7 @@ func TestFeedbackAddressScrubRemovesAddressesFromExistingRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := migrator.Up(); err != nil {
+	if err := migrator.Migrate(20261202000000); err != nil {
 		t.Fatal(err)
 	}
 
@@ -750,6 +750,60 @@ func TestFeedbackAddressScrubRemovesAddressesFromExistingRows(t *testing.T) {
 		}
 		if session == "current" && rowVersion != currentRowVersion {
 			t.Fatal("the scrub rewrote a row that was already at schema version 2")
+		}
+	}
+}
+
+func TestMapRetentionUpgrade(t *testing.T) {
+	db, migrator := openMigrator(t)
+	ctx := t.Context()
+	if err := migrator.Migrate(20261213010000); err != nil {
+		t.Fatal(err)
+	}
+	_, err := db.ExecContext(ctx, `
+        INSERT INTO distance_cache VALUES (1,2,3,4,555,666,now());
+        INSERT INTO participants(name,address,matched_address,lat,lng,geocoded_at,private_enc)
+            VALUES ('Pat','Typed','Provider',1,2,now()-interval '1 day','v1:opaque');
+        INSERT INTO drivers(name,address,matched_address,lat,lng,geocoded_at,deleted_at,private_enc)
+            VALUES ('Sam','Other','Provider',3,4,now()-interval '31 days',now(),'v1:opaque');
+        INSERT INTO activity_locations(name,address,lat,lng) VALUES ('Venue','Center',5,6);
+        INSERT INTO workflow_sessions(kind,id,payload,expires_at) VALUES
+            ('route','r','{"lat":1}',now()+interval '1 hour'),('import','i','{}',now()+interval '1 hour');
+        INSERT INTO import_rows(session_id,row_index,payload,selected) VALUES ('i',1,'{"MatchedAddress":"Provider"}',true);
+        INSERT INTO events(id,event_date,notes) VALUES (1,now(),'keep');
+        INSERT INTO event_routes(id,event_id,route_order,driver_id,driver_name,driver_address,total_dropoff_distance_meters,
+            distance_to_driver_home_meters,total_distance_meters,baseline_duration_secs,route_duration_secs,detour_secs,
+            driver_handoff,parent_handoff) VALUES (1,1,0,2,'Sam','Other',1,2,3,4,5,6,
+            E'Depart at 6:00 PM\n1. 6:30 PM - Pat - Typed\n\nMaps leg 1 of 2: https://www.google.com/maps/dir/?destination=1%2C2\n\nMaps leg 2 of 2: https://www.google.com/maps/dir/?destination=3%2C4\n',
+            E'1. 11:05 AM - Pat\n');
+        INSERT INTO event_route_stops(event_route_id,route_order,participant_id,participant_name,participant_address,
+            distance_from_prev_meters,cumulative_distance_meters,duration_from_prev_secs,cumulative_duration_secs)
+            VALUES (1,0,1,'Pat','Typed',1,2,3,4);
+        INSERT INTO event_summaries(event_id,total_participants,total_distance_meters) VALUES (1,1,555);
+        INSERT INTO route_feedback(event_id,session_id,sme_email,mode,input,proposed,final)
+            VALUES (1,'r','test','pickup','{}','[{"driver_id":2,"route_duration_secs":444}]',
+                '[{"participant_ids":[1],"total_distance_meters":555,"detour_secs":666}]');
+    `)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = migrator.Up(); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range map[string]string{
+		"cache":        `SELECT to_regclass(current_schema() || '.distance_cache') IS NULL`,
+		"old sessions": `SELECT NOT EXISTS (SELECT FROM workflow_sessions) AND NOT EXISTS (SELECT FROM import_rows)`,
+		"fresh":        `SELECT address='Typed' AND lat=1 AND lng=2 AND private_enc IS NULL AND NOT (to_jsonb(p) ? 'matched_address') FROM participants p`,
+		"archived":     `SELECT address='Other' AND lat=0 AND lng=0 AND private_enc IS NULL AND NOT (to_jsonb(d) ? 'matched_address') FROM drivers d`,
+		"unknown":      `SELECT address='Center' AND lat=0 AND lng=0 FROM activity_locations`,
+		"event":        `SELECT notes='keep' AND total_participants=1 AND total_distance_meters=0 FROM events JOIN event_summaries ON events.id=event_id`,
+		"route":        `SELECT NOT metrics_complete AND total_distance_meters+total_dropoff_distance_meters+distance_to_driver_home_meters+baseline_duration_secs+route_duration_secs+detour_secs=0 AND driver_address='Other' AND trim(trailing E'\n' FROM driver_handoff)=E'Depart at 6:00 PM\n1. Pat - Typed' AND parent_handoff=E'1. Pat\n' FROM event_routes`,
+		"stops":        `SELECT participant_address='Typed' AND distance_from_prev_meters+cumulative_distance_meters+duration_from_prev_secs+cumulative_duration_secs=0 FROM event_route_stops`,
+		"feedback":     `SELECT proposed='[{"driver_id":2}]' AND final='[{"participant_ids":[1]}]' FROM route_feedback`,
+	} {
+		var ok bool
+		if err := db.QueryRowContext(ctx, query).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s retention failed: %v", name, err)
 		}
 	}
 }

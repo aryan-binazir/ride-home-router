@@ -110,6 +110,7 @@ const (
 	messageAddressLookupUnavailable      = "Address lookup is temporarily unavailable. Try again shortly."
 	messageAddressLookupNotConfigured    = "Address lookup is not configured. Ask an administrator to add the Google Maps key in Settings."
 	messageRouteCalculationNotConfigured = "Google Maps API key is not configured. Ask an administrator to configure it in Settings."
+	messageCoordinateRefreshFailed       = "Some addresses could not be refreshed. Check the addresses and try again."
 	messageRouteCalculationUnavailable   = "Route calculation is temporarily unavailable. Try again shortly."
 	messageStaleRiders                   = "Some riders are no longer available. Refresh the page and select them again."
 	messageStaleDrivers                  = "Some drivers are no longer available. Refresh the page and select them again."

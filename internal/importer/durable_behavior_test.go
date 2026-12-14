@@ -161,7 +161,7 @@ func TestDurableGeocodeDedupFailureAndGuessedAddress(t *testing.T) {
 		if row.Name == "Third" {
 			t.Fatalf("failed address was committed: %+v", row)
 		}
-		if row.Name == "Fourth" && (row.AddressMatch != models.AddressMatchGuessed || row.MatchedAddress != "Matched 3 Raliegh St") {
+		if row.Name == "Fourth" && (row.AddressMatch != models.AddressMatchGuessed || row.Address != "3 Raliegh St") {
 			t.Fatalf("guessed address = %+v", row)
 		}
 	}

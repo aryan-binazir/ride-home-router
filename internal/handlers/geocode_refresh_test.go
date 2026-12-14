@@ -107,7 +107,7 @@ func TestCalculateRefreshesExpiredCoordinates(t *testing.T) {
 	}
 }
 
-func TestCalculateRefreshFailuresKeepPreviousCoordinatesAndStillPlan(t *testing.T) {
+func TestCalculateRefreshFailuresRejectExpiredCoordinates(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -144,11 +144,11 @@ func TestCalculateRefreshFailuresKeepPreviousCoordinatesAndStillPlan(t *testing.
 				r.Header.Set("HX-Request", "true")
 				h.HandleCalculateRoutes(w, r)
 			}))
-			if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Rider") {
+			if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), messageCoordinateRefreshFailed) || h.Router.(*captureRouter).lastRequest != nil {
 				t.Fatalf("desktop=%d %s", response.Code, response.Body.String())
 			}
 			saved, err := s.Participants().GetByID(ctx, p.ID)
-			if err != nil || saved.Lat != 1 || time.Since(saved.GeocodedAt) < 30*24*time.Hour {
+			if err != nil || saved.Lat != 0 || saved.Lng != 0 || time.Since(saved.GeocodedAt) < 30*24*time.Hour {
 				t.Fatalf("failed refresh changed row=%#v %v", saved, err)
 			}
 		})

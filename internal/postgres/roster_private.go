@@ -14,11 +14,10 @@ import (
 // rosterPrivate is the home location sealed into private_enc. This release still reads the plaintext columns:
 // the sealed copy becomes authoritative only after every replica writes it and the backfill has reconciled it.
 type rosterPrivate struct {
-	Address        string  `json:"address"`
-	AddressName    string  `json:"address_name"`
-	MatchedAddress string  `json:"matched_address"`
-	Lat            float64 `json:"lat"`
-	Lng            float64 `json:"lng"`
+	Address     string  `json:"address"`
+	AddressName string  `json:"address_name"`
+	Lat         float64 `json:"lat"`
+	Lng         float64 `json:"lng"`
 }
 
 // rosterPrivateTable holds one roster table's sealing queries as literals, so no SQL is assembled at run time.
@@ -27,7 +26,7 @@ type rosterPrivateTable struct {
 	store, storeBatch, readBatch string
 }
 
-const rosterPrivateColumns = `address, COALESCE(address_name, ''), matched_address, lat, lng`
+const rosterPrivateColumns = `address, COALESCE(address_name, ''), lat, lng`
 
 var (
 	participantPrivate = rosterPrivateTable{
@@ -79,7 +78,7 @@ func sealRosterValue(cipher *credentials.Cipher, purpose string, private rosterP
 // column's existing value cannot be sealed from their arguments, so they clear private_enc, return what the row
 // now holds, and leave storeSealedRoster to seal it. updated is false when the statement matched no row.
 func scanRosterPrivate(row *sql.Row) (private rosterPrivate, updated bool, err error) {
-	err = row.Scan(&private.Address, &private.AddressName, &private.MatchedAddress, &private.Lat, &private.Lng)
+	err = row.Scan(&private.Address, &private.AddressName, &private.Lat, &private.Lng)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rosterPrivate{}, false, nil
 	}
@@ -193,7 +192,7 @@ func (s *Store) staleRosterRows(ctx context.Context, tx *sql.Tx, table rosterPri
 	for rows.Next() {
 		var row unsealedRosterRow
 		var envelope sql.NullString
-		if err := rows.Scan(&row.id, &row.private.Address, &row.private.AddressName, &row.private.MatchedAddress, &row.private.Lat, &row.private.Lng, &envelope); err != nil {
+		if err := rows.Scan(&row.id, &row.private.Address, &row.private.AddressName, &row.private.Lat, &row.private.Lng, &envelope); err != nil {
 			return nil, 0, 0, fmt.Errorf("failed to scan %s to seal: %w", table.name, err)
 		}
 		count++

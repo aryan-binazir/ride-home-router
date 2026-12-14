@@ -476,6 +476,8 @@ type retryDistanceCalculator struct {
 	fail bool
 }
 
+func (*retryDistanceCalculator) NoPrewarm() bool { return true }
+
 func (c *retryDistanceCalculator) GetDistance(ctx context.Context, origin, dest models.Coordinates) (*distance.DistanceResult, error) {
 	if c.fail && dest.Lat == 4 {
 		return nil, errors.New("distance provider temporarily unavailable")
@@ -510,7 +512,7 @@ func TestSwapDriversRefreshesOtherDirtyRoutesBeforeCopyAndCommit(t *testing.T) {
 		t.Fatal("swap must report failed recalculation of the unswapped route")
 	}
 	retained, ok := mustLoad(t, store, created.ID)
-	if !ok || !retained.IsOutOfBalance || retained.Routes[0].Driver.ID != 1 || retained.Routes[2].RouteDurationSecs != 13000 {
+	if !ok || !retained.IsOutOfBalance || retained.Routes[0].Driver.ID != 1 || len(retained.Routes[2].Stops) != 1 || retained.Routes[2].Stops[0].Participant.ID != 4 || retained.Routes[2].RouteDurationSecs != 0 {
 		t.Fatalf("failed swap did not restore the prior plan: %#v", retained)
 	}
 	calc.fail = false

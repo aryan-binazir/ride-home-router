@@ -7,7 +7,6 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"strconv"
 
 	"github.com/aryan-binazir/ride-home-router/internal/models"
 )
@@ -598,7 +597,6 @@ func roundRobinInsertion(ctx context.Context, rc routeContext, routes map[int64]
 				"rider", memberNames[0],
 				"driver", route.driver.Name,
 				"position", bestPosition,
-				"rider_score_delta", strconv.FormatFloat(bestCost, 'f', 0, 64),
 			)
 		} else {
 			slog.Info("Assigned household group to driver",
@@ -606,7 +604,6 @@ func roundRobinInsertion(ctx context.Context, rc routeContext, routes map[int64]
 				"riders", memberNames,
 				"driver", route.driver.Name,
 				"position", bestPosition,
-				"rider_score_delta", strconv.FormatFloat(bestCost, 'f', 0, 64),
 				"size", len(bestGroup.members),
 			)
 		}

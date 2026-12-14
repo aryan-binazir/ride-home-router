@@ -22,7 +22,7 @@ func TestHandleConfirmParticipantAddress(t *testing.T) {
 	ctx := context.Background()
 	participant, err := store.Participants().Create(ctx, &models.Participant{
 		Name: "Rider", Address: "12 Oak St Raliegh", Lat: 35.7, Lng: -78.6,
-		MatchedAddress: "12 Oak Street, Raleigh, NC 27601", AddressMatch: models.AddressMatchGuessed,
+		AddressMatch: models.AddressMatchGuessed,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -36,14 +36,14 @@ func TestHandleConfirmParticipantAddress(t *testing.T) {
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `id="participants-tbody"`) {
 		t.Fatalf("HTMX confirm status = %d body = %s", rr.Code, rr.Body.String())
 	}
-	if !strings.Contains(rr.Body.String(), "12 Oak Street, Raleigh, NC 27601") || strings.Contains(rr.Body.String(), "Raliegh") {
-		t.Fatalf("roster should show the matched address: %s", rr.Body.String())
+	if !strings.Contains(rr.Body.String(), "12 Oak St Raliegh") {
+		t.Fatalf("roster should keep the entered address: %s", rr.Body.String())
 	}
 	if !strings.Contains(rr.Body.String(), `class="address-marker address-marker-confirmed"`) || !strings.Contains(rr.Body.String(), `data-row="participant-`+strconv.FormatInt(participant.ID, 10)+`"`) {
 		t.Fatalf("roster row should carry a confirmed marker: %s", rr.Body.String())
 	}
 	got, err := store.Participants().GetByID(ctx, participant.ID)
-	if err != nil || got.Address != "12 Oak Street, Raleigh, NC 27601" || got.AddressMatch != models.AddressMatchConfirmed || got.Lat != 35.7 {
+	if err != nil || got.Address != "12 Oak St Raliegh" || got.AddressMatch != models.AddressMatchConfirmed || got.Lat != 35.7 {
 		t.Fatalf("confirmed participant = %#v, %v", got, err)
 	}
 
@@ -66,7 +66,7 @@ func TestHandleConfirmDriverAddress(t *testing.T) {
 	ctx := context.Background()
 	driver, err := store.Drivers().Create(ctx, &models.Driver{
 		Name: "Driver", Address: "5 Elm", Lat: 35.7, Lng: -78.6, VehicleCapacity: 4,
-		MatchedAddress: "5 Elm St, Durham, NC 27701", AddressMatch: models.AddressMatchGuessed,
+		AddressMatch: models.AddressMatchGuessed,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -76,11 +76,11 @@ func TestHandleConfirmDriverAddress(t *testing.T) {
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(""))
 	req.Header.Set("HX-Request", "true")
 	handler.HandleConfirmDriverAddress(rr, req)
-	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "5 Elm St, Durham, NC 27701") {
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "5 Elm") {
 		t.Fatalf("HTMX confirm status = %d body = %s", rr.Code, rr.Body.String())
 	}
 	got, err := store.Drivers().GetByID(ctx, driver.ID)
-	if err != nil || got.Address != "5 Elm St, Durham, NC 27701" || got.AddressMatch != models.AddressMatchConfirmed || got.VehicleCapacity != 4 {
+	if err != nil || got.Address != "5 Elm" || got.AddressMatch != models.AddressMatchConfirmed || got.VehicleCapacity != 4 {
 		t.Fatalf("confirmed driver = %#v, %v", got, err)
 	}
 	rr = httptest.NewRecorder()
@@ -117,17 +117,17 @@ func TestImportPanelFlagsGuessedAddresses(t *testing.T) {
 	previewRecorder := httptest.NewRecorder()
 	handler.HandleImportSession(previewRecorder, newImportPanelRequest(http.MethodGet, "/api/v1/imports/"+id+"?view=panel"))
 	preview := previewRecorder.Body.String()
-	if !strings.Contains(preview, "Google couldn&#39;t find this exactly. Matched to: Matched 12 Oak St Raliegh. Check this.") || !strings.Contains(preview, "import-row-warning") {
+	if !strings.Contains(preview, "Google could not verify this address. Check it before planning.") || !strings.Contains(preview, "import-row-warning") {
 		t.Fatalf("preview should flag the guessed row: %s", preview)
 	}
-	if strings.Count(preview, "Check this.") != 1 {
+	if strings.Count(preview, "Check it before planning.") != 1 || strings.Contains(preview, "Matched 12 Oak") {
 		t.Fatalf("only the guessed row should carry the note: %s", preview)
 	}
 
 	commitRecorder := httptest.NewRecorder()
 	handler.HandleImportSession(commitRecorder, newImportPanelFormRequest(http.MethodPost, "/api/v1/imports/"+id+"/commit?view=panel", url.Values{"selected": {"0", "1"}}))
 	result := commitRecorder.Body.String()
-	want := "We couldn&#39;t confirm 1 address exactly, so we used Google&#39;s closest match. Look for the red marker next to that name and check it. Click the marker to see what we matched and confirm it or fix it."
+	want := "We couldn&#39;t confirm 1 address exactly, so we used Google&#39;s closest match. Look for the red marker next to that name and check it. Click the marker to confirm or correct the address."
 	if !strings.Contains(result, want) {
 		t.Fatalf("result should warn about the guessed address: %s", result)
 	}
@@ -135,7 +135,7 @@ func TestImportPanelFlagsGuessedAddresses(t *testing.T) {
 	if err != nil || len(participants) != 2 {
 		t.Fatalf("participants = %#v, %v", participants, err)
 	}
-	if !strings.Contains(result, `class="address-marker address-marker-guessed"`) || !strings.Contains(result, `data-matched="Matched 12 Oak St Raliegh"`) {
+	if !strings.Contains(result, `class="address-marker address-marker-guessed"`) || strings.Contains(result, "Matched 12 Oak") {
 		t.Fatalf("refreshed roster should flag the guessed row: %s", result)
 	}
 	for _, p := range participants {
@@ -143,7 +143,7 @@ func TestImportPanelFlagsGuessedAddresses(t *testing.T) {
 		if p.Name == "Alex" {
 			wantMatch = models.AddressMatchGuessed
 		}
-		if p.AddressMatch != wantMatch || p.MatchedAddress != "Matched "+p.Address {
+		if p.AddressMatch != wantMatch {
 			t.Fatalf("participant %s = %#v", p.Name, p)
 		}
 	}
@@ -159,13 +159,13 @@ func TestRosterConfirmationRetainsFilteredPage(t *testing.T) {
 				if i >= 0 {
 					name = fmt.Sprintf("Match %03d", i)
 				}
-				address, matched := "Typed Maple address "+name, "Confirmed Maple address "+name
+				address := "Typed Maple address " + name
 				if i < 0 {
-					address, matched = "Oak Road", "Confirmed Oak Road"
+					address = "Oak Road"
 				}
 				if kind == "participant" {
 					person, err := store.Participants().Create(t.Context(), &models.Participant{
-						Name: name, Address: address, MatchedAddress: matched, AddressMatch: models.AddressMatchGuessed,
+						Name: name, Address: address, AddressMatch: models.AddressMatchGuessed,
 					})
 					if err != nil {
 						t.Fatal(err)
@@ -175,7 +175,7 @@ func TestRosterConfirmationRetainsFilteredPage(t *testing.T) {
 					}
 				} else {
 					person, err := store.Drivers().Create(t.Context(), &models.Driver{
-						Name: name, Address: address, MatchedAddress: matched, AddressMatch: models.AddressMatchGuessed, VehicleCapacity: 4,
+						Name: name, Address: address, AddressMatch: models.AddressMatchGuessed, VehicleCapacity: 4,
 					})
 					if err != nil {
 						t.Fatal(err)
@@ -200,7 +200,7 @@ func TestRosterConfirmationRetainsFilteredPage(t *testing.T) {
 			if response.Code != http.StatusOK {
 				t.Fatalf("confirmation status = %d: %s", response.Code, body)
 			}
-			for _, want := range []string{"Match 050", "Match 099", "Confirmed Maple address Match 075", `data-search-query="mApLe" data-offset="50"`, `hx-get="/api/v1/` + kind + `s?offset=0&amp;search=mApLe"`} {
+			for _, want := range []string{"Match 050", "Match 099", "Typed Maple address Match 075", `data-search-query="mApLe" data-offset="50"`, `hx-get="/api/v1/` + kind + `s?offset=0&amp;search=mApLe"`} {
 				if !strings.Contains(body, want) {
 					t.Errorf("filtered confirmation missing %q", want)
 				}
@@ -217,7 +217,7 @@ func TestRosterConfirmationRetainsFilteredPage(t *testing.T) {
 	}
 }
 
-func TestRosterConfirmationLeavingFilterClampsPage(t *testing.T) {
+func TestRosterConfirmationKeepsEnteredAddressOnLastPage(t *testing.T) {
 	for _, kind := range []string{"participants", "drivers"} {
 		t.Run(kind, func(t *testing.T) {
 			h, store := newTestManagementHandler(t)
@@ -230,7 +230,7 @@ func TestRosterConfirmationLeavingFilterClampsPage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.MatchedAddress, p.AddressMatch = "Confirmed Oak Road", models.AddressMatchGuessed
+				p.AddressMatch = models.AddressMatchGuessed
 				if _, err := store.Participants().Update(t.Context(), p); err != nil {
 					t.Fatal(err)
 				}
@@ -239,7 +239,7 @@ func TestRosterConfirmationLeavingFilterClampsPage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				d.MatchedAddress, d.AddressMatch = "Confirmed Oak Road", models.AddressMatchGuessed
+				d.AddressMatch = models.AddressMatchGuessed
 				if _, err := store.Drivers().Update(t.Context(), d); err != nil {
 					t.Fatal(err)
 				}
@@ -256,11 +256,11 @@ func TestRosterConfirmationLeavingFilterClampsPage(t *testing.T) {
 			}
 			confirm(response, req)
 			body := response.Body.String()
-			if response.Code != http.StatusOK || !strings.Contains(body, `data-search-query="Maple" data-offset="0"`) || strings.Contains(body, "Person 050") || strings.Contains(body, `data-page="prev"`) || strings.Contains(body, `data-page="next"`) {
-				t.Fatalf("confirmation must remove changed match and clamp page: %d %s", response.Code, body)
+			if response.Code != http.StatusOK || !strings.Contains(body, `data-search-query="Maple" data-offset="50"`) || !strings.Contains(body, "Person 050") || !strings.Contains(body, `data-page="prev"`) || strings.Contains(body, `data-page="next"`) {
+				t.Fatalf("confirmation must keep address and page: %d %s", response.Code, body)
 			}
-			if count := strings.Count(body, `data-row="`+strings.TrimSuffix(kind, "s")+`-`); count != 50 {
-				t.Fatalf("visible rows = %d; want 50", count)
+			if count := strings.Count(body, `data-row="`+strings.TrimSuffix(kind, "s")+`-`); count != 1 {
+				t.Fatalf("visible rows = %d; want 1", count)
 			}
 			persisted := httptest.NewRecorder()
 			get(persisted, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
@@ -268,7 +268,7 @@ func TestRosterConfirmationLeavingFilterClampsPage(t *testing.T) {
 				Address      string              `json:"address"`
 				AddressMatch models.AddressMatch `json:"address_match"`
 			}
-			if err := json.Unmarshal(persisted.Body.Bytes(), &person); err != nil || persisted.Code != http.StatusOK || person.Address != "Confirmed Oak Road" || person.AddressMatch != models.AddressMatchConfirmed {
+			if err := json.Unmarshal(persisted.Body.Bytes(), &person); err != nil || persisted.Code != http.StatusOK || person.Address != "Typed Maple Road" || person.AddressMatch != models.AddressMatchConfirmed {
 				t.Fatalf("confirmed record = %s, %v", persisted.Body.String(), err)
 			}
 		})
@@ -285,7 +285,7 @@ func TestRosterEditorRecordsAddressMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.AddressMatch != models.AddressMatchGuessed || created.MatchedAddress != "12 Oak Street, Raleigh, NC 27601" {
+	if created.AddressMatch != models.AddressMatchGuessed || created.Address != "12 Oak St Raliegh" {
 		t.Fatalf("created = %#v", created)
 	}
 	same, err := editor.updateParticipant(ctx, created, participantEdit{Name: "Renamed", Address: created.Address})

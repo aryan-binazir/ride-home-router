@@ -50,7 +50,6 @@ func TestSafeErrorResponses(t *testing.T) {
 			h.handleGeocodingError(w, r, errors.New(internalSentinel))
 		}},
 		{"location", h.HandleCreateActivityLocation},
-		{"address search", h.HandleAddressSearch},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/test?address=sample", strings.NewReader(url.Values{"name": {"Name"}, "address": {"Address"}}.Encode()))
