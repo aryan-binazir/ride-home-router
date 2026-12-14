@@ -11,7 +11,6 @@
      data-out-of-balance="{{.IsOutOfBalance}}">
     <div class="results-scroll scroll">
         <header class="ride-hero">
-            {{template "nav_toggle"}}
             <div class="ride-width">
                 <button class="ride-back" type="button" onclick="editPlan()">{{template "icon" "ArrowLeft"}} Edit plan</button>
                 {{block "route_title" .}}<h1 tabindex="-1" id="route-title-{{.SessionID}}">{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}} routes</h1>{{end}}
@@ -32,7 +31,7 @@
                 <div class="ride-stats" id="route-summary-{{.SessionID}}">
                     <span>{{template "icon" "UsersRound"}}<b>{{.Summary.TotalParticipants}}</b> <span class="label">{{pluralize .Summary.TotalParticipants "Rider"}}</span></span>
                     <span>{{template "icon" "CarFront"}}<b>{{.Summary.TotalDriversUsed}}</b> <span class="label">{{pluralize .Summary.TotalDriversUsed "Driver"}}</span></span>
-                    <span>{{template "icon" "Route"}}<b data-summary="total-distance">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDistance .Summary.TotalDistanceMeters .UseMiles}}{{else}}—{{end}}</b> total</span>
+                    <span>{{template "icon" "Van"}}<b data-summary="total-distance">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDistance .Summary.TotalDistanceMeters .UseMiles}}{{else}}—{{end}}</b> total</span>
                     <span>{{template "icon" "Timer"}}<b data-summary="max-detour">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDuration .Summary.MaxDetourSecs}}{{else}}—{{end}}</b> max detour</span>
                     <details class="ride-extra">
                         <summary>More</summary>
@@ -54,6 +53,7 @@
                     {{end}}
                     </div>
                     <div class="handoff-actions">
+                    <button type="button" class="btn btn-outline results-menu" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-sheet">{{template "icon" "Menu"}}</button>
                     <button type="button" class="btn btn-secondary" data-session-action="copy" onclick="copyAllRoutes()" id="copy-all-btn" {{if .IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>{{template "icon" "Copy"}} Copy all routes</button>
                     <button type="button" class="btn btn-primary" data-session-action="save" onclick="document.getElementById('save-event-panel').showModal()" {{if .IsOutOfBalance}}disabled title="Redistribute passengers before saving"{{end}}>{{template "icon" "Bookmark"}} Save event</button>
                     </div>
@@ -103,7 +103,7 @@
                         {{else if $measured}}
                         <details class="leg-distances">
                         <summary><span>{{template "icon" "Clock3"}} {{formatDuration $measured.RouteDurationSecs}}</span>
-                            <span>{{template "icon" "Route"}} {{formatDistance $measured.TotalDistanceMeters $useMiles}}</span>
+                            <span>{{template "icon" "Van"}} {{formatDistance $measured.TotalDistanceMeters $useMiles}}</span>
                             <span>+{{formatDuration $measured.DetourSecs}} detour</span></summary>
                         <dl>
                         <div class="stat"><dt>{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}}</dt><dd>{{formatDistance $measured.TotalDropoffDistanceMeters $useMiles}}</dd></div>
@@ -221,6 +221,7 @@
 <div class="results-scroll scroll">
     <div class="results-body planner-empty-state">
         <div class="empty-state">
+            {{template "brand-mark"}}
             <h3>No routes available</h3>
             <p>Change the selection and calculate again.</p>
         </div>

@@ -200,20 +200,7 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.brand-mark svg {
-  width: 28px;
-  height: 28px;
-}
+.brand-mark { border-radius: var(--r); }
 
 .nav {
   display: flex;
@@ -225,7 +212,7 @@ summary:focus-visible {
 }
 
 .ride-icon { flex: none; vertical-align: middle; }
-.nav a, .roster-menu summary {
+.nav a, #nav-sheet a, .roster-menu summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -240,13 +227,13 @@ summary:focus-visible {
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.roster-menu summary:hover, .nav a:hover {
+.roster-menu summary:hover, .nav a:hover, #nav-sheet a:hover {
   background: var(--field-2);
   color: var(--ink);
 }
 
-.nav a.active,
-.nav a[aria-current="page"] {
+.nav a.active, .roster-tab-button[aria-current],
+#nav-sheet a.active {
   background: var(--accent-bg);
   color: var(--accent);
   font-weight: 600;
@@ -923,24 +910,12 @@ input[type="date"]:focus {
   text-align: center;
 }
 
-.planner-empty-state .empty-state::before {
-  content: "";
+.planner-empty-state .brand-mark {
   display: block;
   width: 56px;
   height: 56px;
   margin: 0 auto 16px;
   border-radius: 16px;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%232459d6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 23V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-9'/%3E%3Ccircle cx='6' cy='25' r='3' fill='%232459d6' stroke='none'/%3E%3Cpath d='m22 11 4-4 4 4'/%3E%3C/svg%3E") center / 30px no-repeat,
-    var(--accent-bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  .planner-empty-state .empty-state::before {
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%2384aaff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 23V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-9'/%3E%3Ccircle cx='6' cy='25' r='3' fill='%2384aaff' stroke='none'/%3E%3Cpath d='m22 11 4-4 4 4'/%3E%3C/svg%3E") center / 30px no-repeat,
-      var(--accent-bg);
-  }
 }
 
 .planner-empty-state .empty-state h3 {
@@ -2708,7 +2683,7 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
 .import-file-help pre { margin: 8px 0 16px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); overflow-x: auto; white-space: pre; }
 
 .appbar .nav { flex: 1; }
-.nav-toggle, .nav-backdrop, .nav-drawer-header { display: none; }
+.roster-tab-button, .settings-sign-out, .roster-menu a svg { display: none; }
 .nav-sign-out { flex-shrink: 0; }
 .nav-sign-out[hidden] { display: none; }
 .roster-menu { position: relative; }
@@ -2741,38 +2716,76 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   .roster-menu a { min-height: 44px; }
 }
 @media (max-width: 820px) {
-  :root { --appbar-h: 0px; }
-  .appbar { display: contents; }
-  .brand-link { display: none; }
-  .ride-hero {
-    position: relative;
-    background-size: min(72vw, 400px) auto;
-    background-position: right -12vw bottom;
+  :root {
+    --appbar-h: 0px;
+    --bottom-bar: calc(65px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: calc(var(--bottom-bar) + 16px);
   }
-  .ride-hero .ride-width { min-height: 128px; justify-content: start; padding-top: 22px; }
-  .ride-hero h1 { font-size: clamp(27px, 7.5vw, 36px); max-width: calc(100% - 48px); }
-  .ride-hero p { font-size: 13px; margin-top: 10px; max-width: 45%; }
-  .nav-toggle {
-    position: absolute;
-    top: 14px;
-    right: var(--gutter);
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
+  .app-shell { padding-bottom: var(--bottom-bar); }
+  .appbar { display: contents; }
+  .brand-link, .roster-menu, .nav-sign-out { display: none; }
+  .settings-sign-out:not([hidden]) { display: inline-flex; grid-column: 1 / -1; }
+  .ride-hero {
+    background-size: min(73vw, 355px) auto;
+    background-position: right max(-11vw, -52px) bottom;
+  }
+  .ride-hero .ride-width { min-height: 87px; padding-block: 9px; }
+  .ride-hero h1 { font-size: clamp(24px, 7.2vw, 30px); max-width: 54%; text-wrap: balance; }
+  .ride-hero p { font-size: 13px; line-height: 1.27; margin-top: 4px; max-width: 44%; text-wrap: balance; }
+
+  .appbar .nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
     background: var(--pane);
-    color: var(--ink);
+    box-shadow: 0 -1px 8px #14243a0d;
+  }
+  .nav > a, .roster-tab-button {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 52px;
+    padding: 0;
+    border: none;
+    border-radius: 26px;
+    background: transparent;
+    color: var(--ink-2);
+    font: 520 11px/1.1 Geist, sans-serif;
     cursor: pointer;
   }
-  .nav-toggle .ride-icon { width: 24px; height: 24px; }
-  .roster-menu summary { padding: 12px 16px; font-size: 15px; }
-  .roster-menu > div { padding-left: 20px; }
+  .nav .ride-icon { width: 22px; height: 22px; }
+  html:has(#nav-sheet[open]) { overflow: hidden; }
+  #nav-sheet {
+    width: min(440px, 100% - 20px);
+    max-width: none;
+    max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
+    margin: auto auto max(10px, env(safe-area-inset-bottom));
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    background: var(--pane);
+    color: var(--ink);
+    box-shadow: var(--shadow-3);
+    overscroll-behavior: contain;
+  }
+  #nav-sheet::backdrop { background: rgb(10 16 24 / 45%); }
+  #nav-sheet header { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 0 22px; font-size: 17px; }
+  #nav-sheet button { width: 44px; height: 44px; font-size: 22px; }
+  #nav-sheet nav { padding: 0 10px 10px; }
+  #nav-sheet a { min-height: 48px; gap: 12px; font-size: 15px; }
+  #nav-sheet .ride-icon { width: 20px; height: 20px; }
+  .sheet-pages { display: none; }
+  .show-pages .sheet-pages { display: block; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 }
 @media (max-width: 369px) {
   .ride-hero { background-size: 63vw auto; }
+  .ride-hero p { max-width: 52%; }
 }
 .roster-toolbar {
   padding: 12px 16px;
@@ -2826,35 +2839,6 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
 .planner-load-failed .planner-load-error, .settings-load-failed .planner-load-error { display: block; }
 .planner-restoring .main, .settings-restoring .main { visibility: hidden; }
 @media (max-width: 820px) {
-  .appbar .nav {
-    gap: 0;
-    flex-direction: column;
-    align-items: stretch;
-    position: fixed;
-    top: 0; bottom: 0; left: 0; right: auto;
-    width: min(320px, calc(100vw - 48px));
-    max-height: none;
-    padding: 16px;
-    border: 0;
-    border-right: 1px solid var(--line);
-    border-radius: 0;
-    z-index: 1100;
-    background: var(--pane);
-    box-shadow: 0 12px 30px #0004;
-    overflow-y: auto;
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform 180ms ease;
-  }
-  .appbar .nav.is-open { transform: translateX(0); visibility: visible; }
-  .appbar .nav a { padding: 12px 16px; font-size: 15px; }
-  .nav-drawer-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 20px 12px; font-size: 16px; }
-  .nav-close { min-width: 44px; min-height: 44px; font-size: 24px; }
-  .nav-backdrop:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 1050; background: #0008; }
-  body.nav-open { overflow: hidden; }
-  .appbar .nav-sign-out { margin: auto 0 0; min-height: 44px; }
-}
-@media (max-width: 820px) {
   .standard-page { font-size: 15px; }
   .form-input, .form-select, .form-textarea { font-size: 16px; min-height: 44px; }
   .btn, .roster-tabs .roster-tab { min-height: 44px; font-size: 14px; }
@@ -2883,10 +2867,9 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   .results-body { padding: 14px 12px 0; }
   .summary-item .value { font-size: 16px; }
   .summary-item .label { font-size: 11px; }
-  .toast-container { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); }
+  .toast-container { right: 16px; bottom: calc(var(--bottom-bar) + 16px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .appbar .nav { transition: none; }
   .planner-spinner { animation: none; }
 }
 .import-file-help { font-size: 13px; line-height: 1.5; }

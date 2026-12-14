@@ -65,6 +65,8 @@ func TestPlannerBrowserContainment(t *testing.T) {
 	for _, name := range []string{"css/style.css", "css/editors.css", "css/planner.css"} {
 		html = strings.ReplaceAll(html, `<link rel="stylesheet" href="`+web.AssetURL(name)+`">`, "<style>"+read(name)+"</style>")
 	}
+	html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/navigation.js")+`" defer></script>`, "")
+	html = strings.Replace(html, "</body>", "<script>"+read("js/navigation.js")+"</script></body>", 1)
 	for _, name := range []string{"event-planner.js", "ui.js"} {
 		html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/"+name)+`" defer></script>`, "<script>"+read("js/"+name)+"</script>")
 	}
@@ -117,14 +119,35 @@ window.addEventListener('load',()=>{
    check(element.scrollWidth<=element.clientWidth+1,element.className+' overflows '+element.clientWidth);
   }
  };
- const checkNavigation=section=>{
-  const hero=section.querySelector('.ride-hero');
-  const toggle=hero.querySelector('.nav-toggle').getBoundingClientRect();
-  const bar=document.querySelector('.appbar').getBoundingClientRect();
-  check(wide ? bar.height>0 && !toggle.width : !bar.height && toggle.width>=44 && toggle.height>=44,'unexpected navigation layout');
-  if(!wide)check(toggle.left>=hero.querySelector('h1').getBoundingClientRect().right && toggle.right<=innerWidth,'menu overlaps title or viewport');
+ const nav=document.getElementById('primary-navigation'),sheet=document.getElementById('nav-sheet');
+ nav.querySelector('[data-sign-out]').hidden=false;
+ const checkSheet=(button,links)=>{
+  button.click();
+  check(sheet.matches(':modal') && sheet.contains(document.activeElement),'navigation did not open modally');
+  const destinations=[...sheet.querySelectorAll('a')].filter(a=>a.offsetWidth).map(a=>a.pathname);
+  check(destinations.join()===links.join(),'wrong destinations: '+destinations);
+  check(sheet.getBoundingClientRect().bottom<=innerHeight,'sheet offscreen');
+  sheet.querySelector('button').click();
+  check(!sheet.open && document.activeElement===button,'navigation did not restore focus');
  };
- checkNavigation(document.getElementById('event-form'));
+ const roster=['/participants','/drivers','/labels','/activity-locations','/vans'];
+ const tab=nav.querySelector('.roster-tab-button');
+ if(wide){
+  check(nav.offsetHeight && !tab.offsetWidth,'mobile tabs on desktop');
+  nav.querySelector('summary').click();
+  check(nav.querySelector('.roster-menu a').offsetWidth,'desktop roster did not open');
+  document.querySelector('h1').click();
+  check(!nav.querySelector('details').open,'desktop roster stayed open');
+ }else{
+  check(nav.getBoundingClientRect().bottom===innerHeight,'tabs not at bottom');
+  const tabs=[...nav.children].filter(el=>el.offsetWidth);
+  check(tabs.length===4 && tabs.every(el=>el.offsetWidth>=44 && el.offsetHeight>=44),'expected four tappable tabs');
+  check(document.querySelector('.ride-hero').offsetHeight<=96,'planner header too tall');
+  checkSheet(tab,roster);
+  window.scrollTo(0,document.documentElement.scrollHeight);
+  check(document.getElementById('calculate-btn').getBoundingClientRect().bottom<=nav.getBoundingClientRect().top,'tabs cover calculate');
+  window.scrollTo(0,0);
+ }
  fits('html,.appbar,.ride-panel,.ride-ticket,.route-options,.choose-people');
  if(wide)check(document.documentElement.scrollHeight===innerHeight,'planner extends below viewport');
  check(document.querySelector('.ride-ticket [data-picker-summary=participants]').textContent==='1','ticket missed the rider');
@@ -132,7 +155,15 @@ window.addEventListener('load',()=>{
  const target=document.querySelector('#results-section'), xhr={};
  document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest",{detail:{xhr,elt:document.getElementById("calculate-btn")}}));
  target.innerHTML=ROUTE_HTML;
- checkNavigation(target);
+ const menu=target.querySelector('.results-menu');
+ if(wide)check(!menu.offsetWidth && nav.offsetHeight,'desktop results navigation changed');
+ else{
+  const actions=target.querySelector('.handoff-actions');
+  check(!nav.offsetHeight && actions.getBoundingClientRect().bottom===innerHeight,'results must replace tabs');
+  check(menu.offsetWidth>=44 && actions.offsetHeight<=72,'expected one mobile action row');
+  fits('.handoff-actions,.handoff-actions button');
+  checkSheet(menu,['/','/history','/settings',...roster]);
+ }
  target.querySelector('.results-body').insertAdjacentHTML('afterbegin','<div style="height:20000px">Long route list</div>');
  fits('html,.ride-board,.route-card,.car-heading,.route-footer,.stop-item,.ride-toolbar');
  const cards=[...target.querySelectorAll('.route-card')];
@@ -161,6 +192,7 @@ window.addEventListener('load',()=>{
   if(wide) {check(scrollY===0,'document scrolled on focus/save: '+scrollY);check(document.querySelector('.results-scroll').scrollTop>0,'results did not scroll');check(document.querySelector('.appbar').getBoundingClientRect().top===0,'header offscreen');}
   panel.close();
   target.querySelector('.ride-back').click();
+  if(!wide)check(nav.offsetHeight && !menu.offsetHeight,'edit plan did not restore tabs');
   const back=document.getElementById('back-to-routes');
   const previous=time.value;
   time.value=previous==='17:45'?'18:00':'17:45';
@@ -171,6 +203,7 @@ window.addEventListener('load',()=>{
   check(back.textContent.includes('Back to routes'),'unchanged edit treated as dirty');
   back.click();
   check(target.getClientRects().length>0,'return to routes failed');
+  if(!wide)check(!nav.offsetHeight && menu.offsetHeight,'return to routes did not restore menu');
   document.querySelector('#qa-result').textContent=errors.length?errors.join('; '):'PASS';
  },300);
 });</script>`

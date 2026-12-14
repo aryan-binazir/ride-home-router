@@ -7,11 +7,6 @@
   background: var(--sky) url(../img/ride.svg) right bottom / min(80vw,1450px) auto no-repeat;
   border-bottom: 1px solid var(--line);
 }
-.login-mark {
-  display: grid; place-items: center; width: 36px; height: 36px;
-  border-radius: 10px; background: var(--accent); color: var(--accent-ink);
-}
-.login-mark svg { width: 28px; height: 28px; }
 .login-brand h1 { margin: 0; font: 770 clamp(20px,2vw,30px)/36px var(--display); letter-spacing: -.045em; }
 .login-panel {
   width: min(460px,100% - 32px);

@@ -28,23 +28,26 @@
     {{template "icons"}}
     <div class="app-shell">
         <header class="appbar">
-            <a class="brand-link" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 23V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-9"/><circle cx="6" cy="25" r="3" fill="currentColor" stroke="none"/><path d="m22 11 4-4 4 4"/></svg></span>Ride Home Router</a>
-            <div class="nav-backdrop" hidden></div>
+            <a class="brand-link" href="/">{{template "brand-mark"}}Ride Home Router</a>
             <nav id="primary-navigation" class="nav" aria-label="Primary navigation">
-                <div class="nav-drawer-header"><strong>Ride Home Router</strong><button type="button" class="btn btn-outline nav-close" aria-label="Close navigation">×</button></div>
-                <a href="/" {{if eq .ActivePage "home"}}class="active" aria-current="page"{{end}}>{{template "icon" "Route"}} Planner</a>
+                {{block "planner-link" .}}<a href="/" {{if eq .ActivePage "home"}}class="active" aria-current="page"{{end}}>{{template "icon" "Van"}} Planner</a>{{end}}
                 <details class="roster-menu">
                     <summary>{{template "icon" "UsersRound"}} Roster {{template "icon" "ChevronDown"}}</summary>
                     <div>
-                        <a href="/participants" {{if eq .ActivePage "participants"}}class="active" aria-current="page"{{end}}>Participants</a>
-                        <a href="/drivers" {{if eq .ActivePage "drivers"}}class="active" aria-current="page"{{end}}>Drivers</a>
-                        <a href="/labels" {{if eq .ActivePage "labels"}}class="active" aria-current="page"{{end}}>Labels</a>
-                        <a href="/activity-locations" {{if eq .ActivePage "activity_locations"}}class="active" aria-current="page"{{end}}>Activity Locations</a>
-                        <a href="/vans" {{if eq .ActivePage "vans"}}class="active" aria-current="page"{{end}}>Vans</a>
+                        {{block "roster-links" .}}
+                        <a href="/participants" {{if eq .ActivePage "participants"}}class="active" aria-current="page"{{end}}>{{template "icon" "UsersRound"}} Participants</a>
+                        <a href="/drivers" {{if eq .ActivePage "drivers"}}class="active" aria-current="page"{{end}}>{{template "icon" "CarFront"}} Drivers</a>
+                        <a href="/labels" {{if eq .ActivePage "labels"}}class="active" aria-current="page"{{end}}>{{template "icon" "Tag"}} Labels</a>
+                        <a href="/activity-locations" {{if eq .ActivePage "activity_locations"}}class="active" aria-current="page"{{end}}>{{template "icon" "MapPin"}} Activity Locations</a>
+                        <a href="/vans" {{if eq .ActivePage "vans"}}class="active" aria-current="page"{{end}}>{{template "icon" "Van"}} Vans</a>
+                        {{end}}
                     </div>
                 </details>
+                <button type="button" class="roster-tab-button" aria-haspopup="dialog" aria-controls="nav-sheet">{{template "icon" "UsersRound"}} Roster</button>
+                {{block "history-settings-links" .}}
                 <a href="/history" {{if eq .ActivePage "history"}}class="active" aria-current="page"{{end}}>{{template "icon" "History"}} History</a>
                 <a href="/settings" {{if eq .ActivePage "settings"}}class="active" aria-current="page"{{end}} aria-label="Settings" title="Settings">{{template "icon" "Settings"}}<span>Settings</span></a>
+                {{end}}
                 <button type="button" class="btn btn-outline nav-sign-out" data-sign-out hidden>Sign out</button>
             </nav>
         </header>
@@ -59,6 +62,21 @@
         </main>
 
     </div>
+    <dialog id="nav-sheet" aria-labelledby="nav-sheet-title">
+        <header>
+            <strong id="nav-sheet-title">Roster</strong>
+            <button type="button" class="btn btn-ghost" aria-label="Close navigation" autofocus onclick="this.closest('dialog').close()">×</button>
+        </header>
+        <nav aria-labelledby="nav-sheet-title">
+            {{if eq .ActivePage "home"}}
+            <div class="sheet-pages">
+                {{template "planner-link" .}}
+                {{template "history-settings-links" .}}
+            </div>
+            {{end}}
+            {{template "roster-links" .}}
+        </nav>
+    </dialog>
     <dialog id="route-editor-dialog" class="route-editor-dialog" aria-label="Edit plan"><div id="route-editor"></div></dialog>
 </body>
 </html>

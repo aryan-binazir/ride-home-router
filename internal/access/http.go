@@ -16,7 +16,7 @@ func (a *Access) BrowserConfig() web.AuthConfig {
 	return web.AuthConfig{PublishableKey: a.publishableKey, ScriptURL: a.issuer + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js"}
 }
 
-var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"asset": web.AssetURL}).Parse(web.HeadTemplate + `<!doctype html>
+var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"asset": web.AssetURL}).Parse(web.SharedTemplates + `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -31,7 +31,7 @@ var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"a
 <body class="login-page">
 <main class="login-shell">
 <header class="login-brand">
-<span class="login-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 23V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-9"/><circle cx="6" cy="25" r="3" fill="currentColor" stroke="none"/><path d="m22 11 4-4 4 4"/></svg></span>
+{{template "brand-mark"}}
 <h1>Ride Home Router</h1>
 
 </header>

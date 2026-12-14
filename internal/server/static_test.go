@@ -25,6 +25,9 @@ func TestAppIcons(t *testing.T) {
 	client := accessHTTP{t: t, client: &http.Client{}}
 	for _, path := range []string{"/", "/sign-in"} {
 		status, html, _ := client.request(base, "GET", path, fixture.Admin(), "", "", nil)
+		if !strings.Contains(html, `src="`+web.AssetURL("img/apple-touch-icon.png")+`"`) {
+			t.Fatalf("%s missing the shared app logo", path)
+		}
 		for _, name := range []string{"img/favicon.svg", "img/favicon.png", "img/apple-touch-icon.png", "manifest.json"} {
 			if href := web.AssetURL(name); status != 200 || href == "" || !strings.Contains(html, `href="`+href+`"`) {
 				t.Fatalf("%s missing %s (status %d)", path, name, status)

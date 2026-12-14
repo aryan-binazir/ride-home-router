@@ -27,7 +27,7 @@
     <div class="event-meta">
         <span>{{template "icon" "UsersRound"}} {{.Summary.TotalParticipants}} {{pluralize .Summary.TotalParticipants "participant"}}</span>
         <span>{{template "icon" "CarFront"}} {{.Summary.TotalDrivers}} {{pluralize .Summary.TotalDrivers "driver"}}</span>
-        {{if gt .Summary.TotalDistanceMeters 0.0}}<span>{{template "icon" "Route"}} {{formatDistance .Summary.TotalDistanceMeters $useMiles}}</span>{{end}}
+        {{if gt .Summary.TotalDistanceMeters 0.0}}<span>{{template "icon" "Van"}} {{formatDistance .Summary.TotalDistanceMeters $useMiles}}</span>{{end}}
         {{if gt .Summary.OrgVehiclesUsed 0}}
         <span class="badge badge-warning">Van used</span>
         {{end}}

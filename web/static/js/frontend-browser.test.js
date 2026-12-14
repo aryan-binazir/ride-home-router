@@ -197,26 +197,31 @@ document.getElementById('evidence').textContent=JSON.stringify({writes,checked:d
     assert.equal(result.checked,true);
 });
 
-test('shared drawer traps keyboard focus and closes without moving page content', {skip: !browser}, () => {
+test('mobile roster sheet keeps page position and accepts replaced route menu buttons', {skip: !browser}, () => {
     const css = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-    const result = run(`<style>${css}</style><header class="appbar"><a class="brand-link">Ride Home Router</a><div class="nav-backdrop" hidden></div><nav class="nav" id="primary-navigation"><button class="nav-close">Close</button><a href="/participants">Participants</a><button data-sign-out>Sign out</button></nav></header><main class="app-main"><header class="ride-hero"><button class="nav-toggle" aria-expanded="false">Menu</button><h1>Drivers</h1></header></main>`, ['navigation.js'], `
-const toggle=document.querySelector('.nav-toggle'),nav=document.querySelector('.nav'),close=document.querySelector('.nav-close'),backdrop=document.querySelector('.nav-backdrop');
+    const result = run(`<style>${css}</style>
+<header class="appbar"><nav class="nav">
+  <details class="roster-menu"><summary>Roster</summary><a class="active" href="/drivers">Drivers</a></details>
+  <button class="roster-tab-button" aria-controls="nav-sheet">Roster</button>
+</nav></header>
+<main><h1>Drivers</h1><button class="results-menu" aria-controls="nav-sheet">Menu</button></main>
+<dialog id="nav-sheet"><strong id="nav-sheet-title"></strong><button autofocus>Close</button></dialog>`, ['navigation.js'], `
+const tab=document.querySelector('.roster-tab-button'),sheet=document.getElementById('nav-sheet');
 const top=document.querySelector('h1').getBoundingClientRect().top;
-toggle.click();
-await new Promise(requestAnimationFrame);
-const main=document.querySelector('main');
-const opened=nav.classList.contains('is-open')&&!backdrop.hidden&&document.activeElement===close&&main.inert&&toggle.ariaExpanded==='true';
-close.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));
-const trapped=document.activeElement===document.querySelector('[data-sign-out]');
-document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-const escaped=backdrop.hidden&&document.activeElement===toggle&&!main.inert&&toggle.ariaExpanded==='false';
-const replacement=toggle.cloneNode(true);
-toggle.replaceWith(replacement);
+const active=tab.ariaCurrent==='true' && getComputedStyle(tab).backgroundColor!=='rgba(0, 0, 0, 0)';
+tab.click();
+const opened=sheet.matches(':modal') && document.activeElement===sheet.querySelector('button') && sheet.querySelector('strong').textContent==='Roster';
+const shift=document.querySelector('h1').getBoundingClientRect().top-top;
+sheet.requestClose();
+const restored=!sheet.open && document.activeElement===tab;
+const menu=document.querySelector('.results-menu'),replacement=menu.cloneNode(true);
+menu.replaceWith(replacement);
 replacement.click();
-const reopened=nav.classList.contains('is-open')&&replacement.ariaExpanded==='true';
-backdrop.click();
-document.getElementById('evidence').textContent=JSON.stringify({opened,trapped,escaped,reopened,closed:backdrop.hidden&&!nav.classList.contains('is-open')&&document.activeElement===replacement,shift:document.querySelector('h1').getBoundingClientRect().top-top,errors});`, true);
-    assert.deepEqual(result, {opened:true, trapped:true, escaped:true, reopened:true, closed:true, shift:0, errors:[]});
+const reopened=sheet.matches(':modal') && sheet.querySelector('strong').textContent==='Menu';
+sheet.click();
+const closed=!sheet.open && document.activeElement===replacement;
+document.getElementById('evidence').textContent=JSON.stringify({active,opened,restored,reopened,closed,shift,errors});`, true);
+    assert.deepEqual(result, {active:true, opened:true, restored:true, reopened:true, closed:true, shift:0, errors:[]});
 });
 
 test('late authentication failure does not shift shared page content', {skip: !browser}, () => {
