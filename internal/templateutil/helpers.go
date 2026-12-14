@@ -2,6 +2,7 @@ package templateutil
 
 import (
 	"fmt"
+	"hash/crc32"
 	"html/template"
 	"strconv"
 	"strings"
@@ -20,11 +21,7 @@ func FuncMap() template.FuncMap {
 	return template.FuncMap{
 		"asset": web.AssetURL,
 		"tone": func(name string) int {
-			var sum uint32
-			for _, letter := range name {
-				sum = sum*31 + uint32(letter)
-			}
-			return int(sum%6) + 1
+			return int(crc32.ChecksumIEEE([]byte(name))%6) + 1
 		},
 		"formatDate": formatCalendarDateUTC,
 		"formatLongDate": func(t time.Time) string {
