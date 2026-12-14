@@ -16,15 +16,14 @@ func (a *Access) BrowserConfig() web.AuthConfig {
 	return web.AuthConfig{PublishableKey: a.publishableKey, ScriptURL: a.issuer + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js"}
 }
 
-var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"asset": web.AssetURL}).Parse(web.AuthHeadTemplate + `<!doctype html>
+var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"asset": web.AssetURL}).Parse(web.HeadTemplate + `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Sign in - Ride Home Router</title>
-{{template "auth-head" .}}
-<link rel="icon" type="image/svg+xml" href="{{asset "img/favicon.svg"}}">
+{{template "app-head" .}}
 <link rel="stylesheet" href="{{asset "css/style.css"}}">
 <link rel="stylesheet" href="{{asset "css/login.css"}}">
 <script src="{{asset "js/auth.js"}}" defer></script>

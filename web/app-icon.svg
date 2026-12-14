@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <!-- Regenerate from web/ with librsvg.
+    rsvg-convert -w 180 app-icon.svg -o static/img/apple-touch-icon.png
+    rsvg-convert -w 192 app-icon.svg -o static/img/icon-192.png
+    rsvg-convert -w 512 app-icon.svg -o static/img/icon-512.png
+    echo '#regular { display: none; } #maskable { display: inline; }' | rsvg-convert -w 512 -s /dev/stdin app-icon.svg -o static/img/icon-maskable.png
+    rsvg-convert -w 32 static/img/favicon.svg -o static/img/favicon.png
+  -->
+  <defs>
+    <path id="pine" fill="#174f49" d="M0 0-10 26-6 24-15 45-8 42-19 67H18L8 42 15 45 6 24 10 26Z"/>
+    <image id="van" href="static/img/van.svg" x="-130" y="-68" width="260" height="138"/>
+  </defs>
+  <rect width="300" height="300" fill="#fff1cf"/>
+  <circle cx="173" cy="99" r="73" fill="#ffc64b"/>
+  <path d="M98 83h150m-151 13h150" stroke="#ffdd80" stroke-width="5"/>
+  <path fill="white" d="M-16 75q18-13 43-11 11-30 39-17 20-38 52 9 23-4 31 9l32 10Z"/>
+  <path fill="#a6d5c7" d="M0 82 49 99 83 87 152 117 196 93 211 96 280 55 300 60V232H0Z"/>
+  <path fill="#55968b" d="M0 105 47 97 114 127 210 113 260 89 300 78V219H0Z"/>
+  <path fill="#286963" d="M0 130 83 117 166 146 265 104 300 110V247H0Z"/>
+  <use href="#pine" transform="translate(28 65) scale(1.5)"/>
+  <use href="#pine" transform="translate(55 92)"/>
+  <use href="#pine" transform="translate(266 69) scale(1.2)"/>
+  <use href="#pine" transform="translate(292 31) scale(2)"/>
+  <path fill="#7daa67" d="M0 173Q157 122 300 149V300H0Z"/>
+  <path fill="#fff2cc" d="M0 202Q119 170 300 161v63Q109 232 0 261Z"/>
+  <path fill="#324e55" d="M0 208Q119 176 300 166v52Q109 226 0 255Z"/>
+  <path d="M-20 235Q119 202 300 192" stroke="#ffedbb" stroke-width="5" stroke-dasharray="39 25" fill="none"/>
+  <path fill="#174f49" d="M0 259q14-24 47-5 26-24 50 6 35-21 57-5 12-30 43-19 13-24 43-11 29-26 60-19v94H0Z"/>
+  <g transform="translate(150 155) rotate(-6)">
+    <use id="regular" href="#van" transform="scale(1.2)"/>
+    <use id="maskable" href="#van" display="none"/>
+  </g>
+</svg>

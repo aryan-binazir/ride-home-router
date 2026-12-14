@@ -33,8 +33,8 @@ func New(templatesFS fs.FS, authConfig web.AuthConfig) (*Renderer, error) {
 	base := template.New("").Funcs(templateutil.FuncMap()).Funcs(template.FuncMap{
 		"authConfig": func() web.AuthConfig { return authConfig },
 	})
-	if _, err := base.Parse(web.AuthHeadTemplate); err != nil {
-		return nil, fmt.Errorf("parse auth head: %w", err)
+	if _, err := base.Parse(web.HeadTemplate); err != nil {
+		return nil, fmt.Errorf("parse app head: %w", err)
 	}
 
 	layout, err := fs.ReadFile(templatesFS, "templates/layout.html")

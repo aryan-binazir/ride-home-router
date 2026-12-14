@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{if .Title}}{{.Title}} - {{end}}Ride Home Router</title>
-    {{template "auth-head" authConfig}}
-    <link rel="icon" type="image/svg+xml" href="{{asset "img/favicon.svg"}}">
+    {{template "app-head" authConfig}}
     <link rel="preload" href="/static/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{asset "css/style.css"}}">

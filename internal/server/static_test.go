@@ -1,6 +1,9 @@
 package server
 
 import (
+	"encoding/json"
+	"fmt"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +18,49 @@ import (
 	"github.com/aryan-binazir/ride-home-router/internal/postgres/postgrestest"
 	"github.com/aryan-binazir/ride-home-router/web"
 )
+
+func TestAppIcons(t *testing.T) {
+	fixture := accesstest.New(t)
+	_, base := startAccessServer(t, postgrestest.DatabaseURL(t), fixture)
+	client := accessHTTP{t: t, client: &http.Client{}}
+	for _, path := range []string{"/", "/sign-in"} {
+		status, html, _ := client.request(base, "GET", path, fixture.Admin(), "", "", nil)
+		for _, name := range []string{"img/favicon.svg", "img/favicon.png", "img/apple-touch-icon.png", "manifest.json"} {
+			if href := web.AssetURL(name); status != 200 || href == "" || !strings.Contains(html, `href="`+href+`"`) {
+				t.Fatalf("%s missing %s (status %d)", path, name, status)
+			}
+		}
+	}
+
+	// Launchers fetch the manifest and icons without the user's session.
+	status, body, _ := client.request(base, "GET", web.AssetURL("manifest.json"), "", "", "", nil)
+	var manifest struct {
+		StartURL string `json:"start_url"`
+		Display  string
+		Icons    []struct{ Src, Sizes, Purpose string }
+	}
+	if status != 200 || json.Unmarshal([]byte(body), &manifest) != nil || manifest.StartURL != "/" || manifest.Display != "standalone" {
+		t.Fatalf("invalid install manifest (status %d): %s", status, body)
+	}
+	checkPNG := func(name, want string) {
+		t.Helper()
+		status, data, _ := client.request(base, "GET", "/static/"+name, "", "", "", nil)
+		config, err := png.DecodeConfig(strings.NewReader(data))
+		if status != 200 || err != nil || fmt.Sprintf("%dx%d", config.Width, config.Height) != want {
+			t.Fatalf("%s: want %s PNG, got %dx%d (status %d, error %v)", name, want, config.Width, config.Height, status, err)
+		}
+	}
+	checkPNG("img/apple-touch-icon.png", "180x180")
+	checkPNG("img/favicon.png", "32x32")
+	required := map[string]bool{"192x192": true, "512x512": true, "512x512 maskable": true}
+	for _, icon := range manifest.Icons {
+		checkPNG(icon.Src, icon.Sizes)
+		delete(required, strings.TrimSpace(icon.Sizes+" "+icon.Purpose))
+	}
+	if len(required) > 0 {
+		t.Fatalf("missing install icons: %v", required)
+	}
+}
 
 func TestStaticCachingMatchesFileServer(t *testing.T) {
 	files, err := fs.Sub(web.Static, "static")
