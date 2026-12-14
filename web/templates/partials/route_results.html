@@ -13,6 +13,7 @@
      data-out-of-balance="{{.IsOutOfBalance}}">
     <div class="results-scroll scroll">
         <header class="ride-hero">
+            {{template "nav_toggle"}}
             <div class="ride-width">
                 <button class="ride-back" type="button" onclick="editPlan()">{{template "icon" "ArrowLeft"}} Edit plan</button>
                 {{block "route_title" .}}<h1 tabindex="-1" id="route-title-{{.SessionID}}">{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}} routes</h1>{{end}}

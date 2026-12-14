@@ -322,21 +322,17 @@
   .routes-actions { width: auto; margin: 0; }
   .ride-stats { font-size: 13px; }
   .ride-hero p { flex-direction: column; gap: 3px; }
+  .ride-hero .ride-width:has(.ride-back:not([hidden])) { padding-top: 16px; }
+  .ride-hero .ride-back { margin-bottom: 0; }
+  .routes-container .ride-hero .ride-width { min-height: 164px; }
   .planner-roster-dialog .roster-dialog-footer { flex-wrap: wrap; gap: 6px; }
 }
 @media (max-width: 789px) {
   .ride-grid, .ride-board { grid-template-columns: minmax(0, 1fr); }
   .ride-grid { gap: 14px; padding-block: 16px 32px; }
-  .ride-hero h1 { font-size: clamp(27px, 7.5vw, 36px); }
-  .ride-hero { background-size: min(72vw, 400px) auto; background-position: right -12vw bottom; }
-  .ride-hero .ride-width { min-height: 128px; }
-  .routes-container .ride-hero .ride-width { min-height: 164px; }
-  .ride-hero p { font-size: 14px; margin-top: 10px; max-width: 45%; }
   .ride-hero p span { gap: 3px; }
   .ride-hero p span:last-child { display: block; }
   .ride-hero p span:last-child time { white-space: nowrap; }
-  .ride-hero .ride-width:has(.ride-back:not([hidden])) { justify-content: start; }
-  .ride-hero .ride-back { margin-bottom: 0; }
   .ride-panel { padding: 18px; }
   .ride-panel h2, .ride-ticket h2 { font-size: 22px; }
   .ride-location, .route-options { margin-top: 14px; }
@@ -381,7 +377,6 @@
   .route-options .radio-group { font-size: 13px; }
   #event-activity-location-select .btn { height: auto; min-height: 46px; }
   .route-options .radio-group, #route-time { height: 46px; }
-  .ride-hero p { font-size: 13px; }
 }
 @media (max-width: 369px) {
   .planner-page { --gutter: 12px; }
@@ -390,7 +385,6 @@
   .choose-people { gap: 7px; }
   .handoff-actions svg { display: none; }
   .ride-stats { font-size: 12px; }
-  .ride-hero { background-size: 63vw auto; }
   .roster-dialog-footer .btn { font-size: 13px; padding-inline: 8px; }
   .route-editor-pagination { flex-wrap: wrap; padding-inline: 10px; }
 }
