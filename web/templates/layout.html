@@ -6,6 +6,8 @@
     <title>{{if .Title}}{{.Title}} - {{end}}Ride Home Router</title>
     {{template "auth-head" authConfig}}
     <link rel="icon" type="image/svg+xml" href="{{asset "img/favicon.svg"}}">
+    <link rel="preload" href="/static/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/static/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{asset "css/style.css"}}">
     {{if eq .ActivePage "home"}}<script>document.documentElement.classList.add('planner-restoring');</script>{{end}}
     <script src="{{asset "js/auth.js"}}" defer></script>
@@ -21,23 +23,30 @@
     <script src="{{asset "js/navigation.js"}}" defer></script>
     <link rel="stylesheet" href="{{asset "css/editors.css"}}">
     <script src="{{asset "js/editors.js"}}" defer></script>
+    {{if eq .ActivePage "home"}}<link rel="stylesheet" href="{{asset "css/planner.css"}}">{{end}}
 </head>
 <body class="{{if eq .ActivePage "home"}}planner-page{{else}}standard-page{{end}}">
+    {{template "icons"}}
     <div class="app-shell">
         <header class="appbar">
-            <button type="button" class="nav-toggle btn btn-outline" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded="false">☰</button>
+            <button type="button" class="nav-toggle btn btn-outline" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded="false">{{template "icon" "Menu"}}</button>
             <a class="brand-link" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 23V12a5 5 0 0 1 10 0v8a5 5 0 0 0 10 0v-9"/><circle cx="6" cy="25" r="3" fill="currentColor" stroke="none"/><path d="m22 11 4-4 4 4"/></svg></span>Ride Home Router</a>
             <div class="nav-backdrop" hidden></div>
             <nav id="primary-navigation" class="nav" aria-label="Primary navigation">
                 <div class="nav-drawer-header"><strong>Ride Home Router</strong><button type="button" class="btn btn-outline nav-close" aria-label="Close navigation">×</button></div>
-                <a href="/" {{if eq .ActivePage "home"}}class="active" aria-current="page"{{end}}>Event Planning</a>
-                <a href="/participants" {{if eq .ActivePage "participants"}}class="active" aria-current="page"{{end}}>Participants</a>
-                <a href="/drivers" {{if eq .ActivePage "drivers"}}class="active" aria-current="page"{{end}}>Drivers</a>
-                <a href="/labels" {{if eq .ActivePage "labels"}}class="active" aria-current="page"{{end}}>Labels</a>
-                <a href="/activity-locations" {{if eq .ActivePage "activity_locations"}}class="active" aria-current="page"{{end}}>Activity Locations</a>
-                <a href="/vans" {{if eq .ActivePage "vans"}}class="active" aria-current="page"{{end}}>Vans</a>
-                <a href="/history" {{if eq .ActivePage "history"}}class="active" aria-current="page"{{end}}>History</a>
-                <a href="/settings" {{if eq .ActivePage "settings"}}class="active" aria-current="page"{{end}}>Settings</a>
+                <a href="/" {{if eq .ActivePage "home"}}class="active" aria-current="page"{{end}}>{{template "icon" "Route"}} Planner</a>
+                <details class="roster-menu">
+                    <summary>{{template "icon" "UsersRound"}} Roster {{template "icon" "ChevronDown"}}</summary>
+                    <div>
+                        <a href="/participants" {{if eq .ActivePage "participants"}}class="active" aria-current="page"{{end}}>Participants</a>
+                        <a href="/drivers" {{if eq .ActivePage "drivers"}}class="active" aria-current="page"{{end}}>Drivers</a>
+                        <a href="/labels" {{if eq .ActivePage "labels"}}class="active" aria-current="page"{{end}}>Labels</a>
+                        <a href="/activity-locations" {{if eq .ActivePage "activity_locations"}}class="active" aria-current="page"{{end}}>Activity Locations</a>
+                        <a href="/vans" {{if eq .ActivePage "vans"}}class="active" aria-current="page"{{end}}>Vans</a>
+                    </div>
+                </details>
+                <a href="/history" {{if eq .ActivePage "history"}}class="active" aria-current="page"{{end}}>{{template "icon" "History"}} History</a>
+                <a href="/settings" {{if eq .ActivePage "settings"}}class="active" aria-current="page"{{end}} aria-label="Settings" title="Settings">{{template "icon" "Settings"}}<span>Settings</span></a>
                 <button type="button" class="btn btn-outline nav-sign-out" data-sign-out hidden>Sign out</button>
             </nav>
         </header>

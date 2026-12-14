@@ -109,7 +109,7 @@ test('driver copy defaults to the driver audience and copies the complete route'
 
     assert.equal(await handoff.copyRoute(routeCard), true);
     assert.deepEqual(copied, [
-        'Activity Location: Wednesday Night Church\n1 Church Road\n\n' +
+        'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n9 Driver Lane\n' +
         '1. 12:17 - Sam Rider - 5 Rider Street\n' +
         '2. 12:22 - Riley Rider - 6 Rider Street\n' +
@@ -132,10 +132,25 @@ test('parent copy keeps the manifest and ETAs while omitting private route detai
 
     assert.equal(await handoff.copyRoute(routeCard, 'parent'), true);
     assert.deepEqual(copied, [
-        'Activity Location: Wednesday Night Church\n1 Church Road\n\n' +
+        'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n' +
         '1. 12:17 - Sam Rider\n',
     ]);
+});
+
+test('pickup preview matches the parent copy with arrival time and no private addresses', async () => {
+    const {routeCard} = createRouteFixture({mode: 'pickup'});
+    let copied;
+    const handoff = createRouteHandoff({
+        platform: {copyText: async text => { copied = text; }},
+        formatTime: value => value.toTimeString().slice(0, 5),
+    });
+    const preview = handoff.routeText(routeCard, 'parent');
+    await handoff.copyRoute(routeCard, 'parent');
+    assert.equal(preview, copied);
+    assert.match(preview, /Arrive by 12:00/);
+    assert.match(preview, /11:45 - Sam Rider/);
+    assert.doesNotMatch(preview, /Rider Street|Driver Lane|Maps:/);
 });
 
 test('copy all routes shares route formatting and omits the address separator when no address exists', async () => {
@@ -176,7 +191,7 @@ test('copy all routes shares route formatting and omits the address separator wh
 
     assert.equal(await handoff.copyAllRoutes(container), true);
     assert.deepEqual(copied, [
-        'Activity Location: Wednesday Night Church\n1 Church Road\n\n' +
+        'Activity Location: Wednesday Night Church\n1 Church Road\nDepart at 12:00\n\n' +
         'Driver: Jordan Driver\n9 Driver Lane\n' +
         '1. 12:17 - Sam Rider - 5 Rider Street\n\n' +
         'Maps: https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=40.1%2C-74.1&dir_action=navigate&waypoints=40.2%2C-74.2\n\n' +

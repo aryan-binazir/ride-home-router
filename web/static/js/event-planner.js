@@ -343,6 +343,13 @@
     }
 
     function installRouteResults({ target, html, htmx, afterRender }) {
+        const expanded = target.querySelector?.('.car-toggle[aria-expanded="true"]')?.closest('.route-card')?.id;
+        function restoreExpandedRoute() {
+            if (!expanded || !target.ownerDocument.getElementById(expanded)) return;
+            target.querySelectorAll('.car-toggle').forEach(button => {
+                button.setAttribute('aria-expanded', String(button.closest('.route-card').id === expanded));
+            });
+        }
         if (html.includes('data-route-patch=')) {
             const template = target.ownerDocument.createElement('template');
             template.innerHTML = html;
@@ -357,6 +364,7 @@
                 htmx.process(fragment);
             }
             container.dataset.routeCount = patch.dataset.routeCount;
+            restoreExpandedRoute();
             refreshRouteTotals(target);
             afterRender();
             return;
@@ -365,6 +373,7 @@
         target.innerHTML = preserveTimings(target, html, target.ownerDocument);
         refreshRouteTotals(target);
         htmx.process(target);
+        restoreExpandedRoute();
         restoreSaveFields(target, savedFields);
         applyLocalEventDate(target);
         afterRender();
@@ -619,7 +628,7 @@
             }
         }
 
-        function move(participantId, fromRouteIndex, toRouteIndex) {
+        function move(participantId, fromRouteIndex, toRouteIndex, position = -1) {
             if (toRouteIndex === '' || toRouteIndex === null) return;
             const sessionId = requireSession();
             if (!sessionId) return;
@@ -628,7 +637,7 @@
                 participant_id: parseInt(participantId),
                 from_route_index: parseInt(fromRouteIndex),
                 to_route_index: parseInt(toRouteIndex),
-                insert_at_position: -1,
+                insert_at_position: position,
             });
         }
 
@@ -676,10 +685,10 @@
             } catch { notify('Could not open the editor. Please try again.', 'error'); }
         }
 
-        async function submitEditor({ sessionId, action, participantId, from, destination }) {
+        async function submitEditor({ sessionId, action, participantId, from, destination, position }) {
             if (sessionId !== getInstalledSessionId() || !readPlanState().canSave) return false;
             if (action === 'move') {
-                await move(participantId, from, destination);
+                await move(participantId, from, destination, position);
                 return flushFor(sessionId);
             }
             if (action === 'swap') return swap(from, Number(destination));
@@ -921,7 +930,8 @@
         }
 
         function formatHandoffText(context, routes, audience) {
-            const header = `Activity Location: ${context.activityLocationName}\n${context.activityLocation.address || ''}\n\n`;
+            const when = context.baseTime ? `\n${context.mode === 'pickup' ? 'Arrive by' : 'Depart at'} ${formatTime(context.baseTime)}` : '';
+            const header = `Activity Location: ${context.activityLocationName}\n${context.activityLocation.address || ''}${when}\n\n`;
             return header + routes
                 .map(route => formatRouteSection(context, route, audience))
                 .join('\n');
@@ -937,16 +947,14 @@
             }
         }
 
+        function routeText(routeCard, audience) {
+            const context = readContainerContext(routeCard.closest('.routes-container'));
+            return formatHandoffText(context, [readRouteCard(routeCard, context)], audience);
+        }
+
         async function copyRoute(routeCard, audience = 'driver') {
-            if (!routeCard) return false;
-
-            const container = routeCard.closest('.routes-container');
-            if (!container) return false;
-
-            const context = readContainerContext(container);
-            const text = formatHandoffText(context, [readRouteCard(routeCard, context)], audience);
-
-            return copyToClipboard(text);
+            if (!routeCard?.closest('.routes-container')) return false;
+            return copyToClipboard(routeText(routeCard, audience));
         }
 
         async function copyAllRoutes(container) {
@@ -999,7 +1007,12 @@
                 return;
             }
 
+            const clock = container.querySelector?.('.ride-hero time');
+            if (clock) clock.textContent = formatTime(context.baseTime);
             container.querySelectorAll('.route-card').forEach(routeCard => {
+                const endpoint = routeCard.querySelector?.('.end-eta');
+                const duration = parseNumber(routeCard.dataset.routeDurationSecs);
+                if (endpoint) endpoint.textContent = getStopEta(context.baseTime, duration, duration, context.mode, formatTime);
                 readStops(routeCard, context).forEach(stop => {
                     const etaElement = stop.element.querySelector('.stop-eta');
                     if (etaElement) etaElement.textContent = stop.time || '';
@@ -1007,7 +1020,7 @@
             });
         }
 
-        return { copyAllRoutes, copyRoute, populateEtas, previewRoute };
+        return { copyAllRoutes, copyRoute, populateEtas, previewRoute, routeText };
     }
 
     function bootBrowser() {
@@ -1059,17 +1072,6 @@
             return container;
         }
 
-        // Lift toasts above whichever sticky planner bar is pinned to the bottom of the viewport.
-        function pinnedBarOffset(container) {
-            const area = container.getBoundingClientRect?.();
-            const bars = document.querySelectorAll?.('.planner-page .action-bar, .planner-page .save-event-card') || [];
-            const tops = Array.from(bars, bar => bar.getBoundingClientRect?.())
-                .filter(rect => rect?.height && rect.top < window.innerHeight && rect.bottom >= window.innerHeight - 2)
-                .filter(rect => !area?.width || (rect.right > area.left && rect.left < area.right))
-                .map(rect => window.innerHeight - rect.top);
-            return tops.length ? `${Math.round(Math.max(...tops) + 12)}px` : '';
-        }
-
         function showToast(message, type = 'error', duration = 5000) {
             const container = getToastContainer();
 
@@ -1096,7 +1098,8 @@
 
             closeButton.addEventListener('click', () => dismissToast(toast));
 
-            if (container.style) container.style.bottom = pinnedBarOffset(container);
+            // Repeated copies should replace the success notice, not stack over the routes.
+            if (type === 'success' && workspace) container.querySelector('.toast-success')?.remove();
             container.appendChild(toast);
 
             if (duration > 0) {
@@ -1122,10 +1125,6 @@
             if (['calculate-btn', 'recalc-form'].includes(event.detail?.elt?.id)) {
                 document.querySelectorAll('#toast-container .toast').forEach(dismissToast);
             }
-        });
-        document.body.addEventListener('htmx:afterSettle', () => {
-            const container = document.getElementById('toast-container');
-            if (container?.children.length && container.style) container.style.bottom = pinnedBarOffset(container);
         });
         for (const name of ['htmx:sendError', 'htmx:timeout', 'htmx:responseError']) {
             document.body.addEventListener(name, event => {
@@ -1179,6 +1178,7 @@
 
         function refreshResultsView() {
             refreshEtas();
+            syncUndo();
             applyPlanStateAffordance(plannerState.getSnapshot().status);
         }
 
@@ -1231,17 +1231,42 @@
             const button = form.querySelector('button[type="submit"]');
             if (button.disabled) return;
             button.disabled = true;
-            let succeeded = false;
+            const action = values.get('action');
+            const from = Number(values.get('from_route_index'));
+            const participantId = values.get('participant_id');
+            const original = action === 'move' ? Array.from(document.querySelectorAll(
+                `.route-card[data-route-index="${from}"] .stop-item`), stop => stop.dataset.participantId) : [];
             try {
-                succeeded = await routeSessionOrchestrator.submitEditor({
-                    sessionId,
-                    action: values.get('action'),
-                    participantId: values.get('participant_id'),
-                    from: Number(values.get('from_route_index')),
-                    destination,
-                });
-                if (succeeded && form.isConnected) root.closeRouteEditor();
+                const changed = await routeSessionOrchestrator.submitEditor({sessionId, action, participantId, from, destination});
+                if (!changed || sessionId !== getSessionId()) return;
+                lastEdit = null;
+                if (action === 'move' || action === 'swap') {
+                    // A household can include stops before the rider the user clicked.
+                    const remaining = new Set(Array.from(document.querySelectorAll(
+                        `.route-card[data-route-index="${from}"] .stop-item`), stop => stop.dataset.participantId));
+                    const position = original.findIndex(id => !remaining.has(id));
+                    lastEdit = {sessionId, action, participantId, from: Number(destination), destination: String(from), position};
+                }
+                if (form.isConnected) root.closeRouteEditor();
+                syncUndo();
+                document.querySelector(`.route-card[data-route-index="${from}"] .car-heading button`)?.focus({preventScroll: true});
             } finally { if (button.isConnected) button.disabled = false; }
+        }
+
+        let lastEdit = null;
+        function syncUndo() {
+            const undo = document.getElementById('undo-route');
+            if (undo) undo.hidden = !lastEdit || lastEdit.sessionId !== getSessionId();
+        }
+
+        async function undoRoute() {
+            const edit = lastEdit;
+            if (!edit || edit.sessionId !== getSessionId() || routeSessionOrchestrator.hasPending()) return;
+            lastEdit = null;
+            syncUndo();
+            if (!await routeSessionOrchestrator.submitEditor(edit)) lastEdit = edit;
+            syncUndo();
+            document.querySelector('.routes-container .ride-back')?.focus({preventScroll: true});
         }
 
         async function swapDrivers(routeIndex1) {
@@ -1255,7 +1280,10 @@
         }
 
         async function resetRoutes() {
-            return routeSessionOrchestrator.reset(() => root.showConfirmDialog('Reset changes? Your edits will be lost.'));
+            const reset = await routeSessionOrchestrator.reset(() => root.showConfirmDialog('Reset changes? Your edits will be lost.'));
+            if (reset) lastEdit = null;
+            syncUndo();
+            return reset;
         }
 
         async function showRouteTimings(button) {
@@ -1279,41 +1307,52 @@
             return routeSessionOrchestrator.add(driverId);
         }
 
-        function showCopied(button, baseClass) {
-            if (!button) return;
-
-            const originalText = button.textContent;
-            const originalWidth = button.style.width;
-            button.style.width = `${button.offsetWidth}px`;
-            button.textContent = 'Copied';
+        function showCopied(button, message) {
+            if (!button || button.classList.contains('btn-success')) return;
             button.classList.add('btn-success');
-            button.classList.remove(baseClass);
-
+            showToast(message, 'success', 1800);
             setTimeout(() => {
-                button.textContent = originalText;
                 button.classList.remove('btn-success');
-                button.classList.add(baseClass);
-                button.style.width = originalWidth;
             }, 2000);
         }
 
         async function copyRoute(button, audience) {
             if (routeSessionOrchestrator.hasPending()) return false;
             const copied = await routeHandoff.copyRoute(button?.closest('.route-card'), audience);
-            if (copied) showCopied(button, 'btn-outline');
+            if (copied) showCopied(button, audience === 'parent' ? 'Copied for parents' : 'Copied for driver');
             return copied;
         }
 
         async function copyAllRoutes() {
             if (routeSessionOrchestrator.hasPending()) return false;
             const copied = await routeHandoff.copyAllRoutes(document.querySelector('.routes-container'));
-            if (copied) showCopied(document.getElementById('copy-all-btn'), 'btn-secondary');
+            if (copied) showCopied(document.getElementById('copy-all-btn'), 'All routes copied');
             return copied;
         }
 
         function previewRoute(button) {
             if (routeSessionOrchestrator.hasPending()) return false;
-            return routeHandoff.previewRoute(button?.closest('.route-card'));
+            const card = button.closest('.route-card');
+            const dialog = document.getElementById('message-preview');
+            if (!dialog) return routeHandoff.previewRoute(card);
+            const options = dialog.querySelectorAll('[data-audience]');
+            const copy = dialog.querySelector('[data-copy-message]');
+            const select = audience => {
+                for (const option of options) option.setAttribute('aria-pressed', String(option.dataset.audience === audience));
+                dialog.querySelector('pre').textContent = routeHandoff.routeText(card, audience);
+                copy.disabled = card.querySelector('[data-session-action="copy"]').disabled;
+                copy.onclick = async () => {
+                    if (!card.isConnected || routeSessionOrchestrator.hasPending()) return;
+                    if (await routeHandoff.copyRoute(card, audience)) {
+                        dialog.close();
+                        showToast(audience === 'parent' ? 'Parent message copied.' : 'Driver message copied.', 'success');
+                    }
+                };
+            };
+            for (const option of options) option.onclick = () => select(option.dataset.audience);
+            dialog.querySelector('[data-open-map]').onclick = () => routeHandoff.previewRoute(card);
+            select('driver');
+            dialog.showModal();
         }
 
         refreshEtas();
@@ -1370,6 +1409,8 @@
             if (!container) return;
 
             const pendingEdits = routeSessionOrchestrator.hasPending();
+            const editPlanButton = container.querySelector('.ride-back');
+            if (editPlanButton) editPlanButton.disabled = pendingEdits;
             const message = routeSessionOrchestrator.requiresReload() ? UNCERTAIN_ROUTE_MESSAGE
                 : pendingEdits ? 'Updating routes. Copy, preview and save will be available in a moment.' : PLAN_STATE_MESSAGES[status] || '';
             let lockedActions = PLAN_STATE_LOCKS[status] || '';
@@ -1384,6 +1425,72 @@
         }
 
         const planSelection = createPlanSelection();
+        const workspace = document.getElementById('planner-workspace');
+        const back = document.getElementById('back-to-routes');
+        let editingPlan = null;
+
+        function editPlan() {
+            if (routeSessionOrchestrator.hasPending()) return;
+            editingPlan = {...readPlannerInputs(), labelFilters: planSelection.readFilters()};
+            workspace.classList.add('editing');
+            back.hidden = false;
+            refreshTicket();
+            workspace.scrollTop = 0;
+            workspace.querySelector('#event-form h1').focus({preventScroll: true});
+            window.scrollTo(0, 0);
+        }
+
+        function showRoutes() {
+            editingPlan = null;
+            back.hidden = true;
+            workspace.classList.remove('editing');
+            workspace.scrollTop = 0;
+            const heading = workspace.querySelector('.routes-container h1');
+            if (heading) {
+                workspace.querySelector('.results-scroll').scrollTop = 0;
+                heading.focus({preventScroll: true});
+                window.scrollTo(0, 0);
+            } else {
+                document.getElementById('results-section').scrollIntoView({block: 'start'});
+            }
+        }
+
+        if (back) back.onclick = async () => {
+            if (!editingPlan || deferPlannerSync) return;
+            if (readPlannerFingerprint() !== fingerprintInputs(editingPlan)) {
+                try {
+                    await restoreEventPlannerDraft(editingPlan);
+                    saveEventPlannerDraft();
+                } catch {
+                    showToast('Could not restore your plan. Try again or clear the selection.', 'error');
+                    return;
+                }
+            }
+            showRoutes();
+        };
+
+        function refreshTicket() {
+            if (!workspace) return;
+            const location = document.getElementById('activity-location-native');
+            document.getElementById('ticket-location').textContent = location?.selectedOptions[0]?.text || 'Choose location';
+            const pickup = workspace.querySelector('[name=mode]:checked')?.value === 'pickup';
+            document.getElementById('time-caption').textContent = pickup ? 'Arrive by' : 'Depart at';
+            const time = document.getElementById('route-time').value;
+            const clock = time ? formatClockTime(new Date('2000-01-01T' + time)) : '';
+            document.getElementById('ticket-mode').textContent = [pickup ? 'Pickup' : 'Dropoff', clock].filter(Boolean).join(' · ');
+            if (editingPlan) back.querySelector('span').textContent =
+                readPlannerFingerprint() === fingerprintInputs(editingPlan) ? 'Back to routes' : 'Discard changes';
+        }
+
+        function toggleRoute(button) {
+            const opening = button.getAttribute('aria-expanded') !== 'true';
+            for (const toggle of workspace.querySelectorAll('.car-toggle')) {
+                toggle.setAttribute('aria-expanded', String(toggle === button && opening));
+            }
+            if (opening) button.closest('.route-card').scrollIntoView({block: 'start'});
+        }
+
+        if (workspace) document.getElementById('route-time').addEventListener('input', refreshTicket);
 
         function readPlannerInputs() {
             const form = getEventForm();
@@ -1484,6 +1591,7 @@
             const fingerprint = readPlannerFingerprint(inputs);
             writeEventPlannerDraft(inputs);
             plannerState.inputsChanged(fingerprint);
+            refreshTicket();
         }
 
         function clearEventPlannerDraft() {
@@ -1507,8 +1615,7 @@
             return true;
         }
 
-        async function restoreEventPlannerDraft() {
-            const draft = getEventPlannerDraft();
+        async function restoreEventPlannerDraft(draft = getEventPlannerDraft()) {
             const form = getEventForm();
             if (!draft || !form) return;
 
@@ -1715,16 +1822,20 @@
 
                 const meter = document.getElementById('seat-meter');
                 if (meter) {
-                    const seats = n => `${n} seat${n === 1 ? '' : 's'}`;
                     const shortage = participantsCount - totalCapacity;
-                    const state = !driversCount || !participantsCount ? 'empty' : shortage > 0 ? 'short' : 'ok';
-                    meter.hidden = state === 'empty';
-                    meter.dataset.state = state;
-                    document.getElementById('seat-meter-fill').style.width = `${participantsCount ? Math.min(100, Math.round(100 * totalCapacity / participantsCount)) : 0}%`;
-                    const people = `${participantsCount} participant${participantsCount === 1 ? '' : 's'}`;
-                    document.getElementById('seat-meter-text').textContent = state === 'short'
-                        ? `Need ${shortage} more ${shortage === 1 ? 'seat' : 'seats'} for ${people}`
-                        : state === 'ok' ? `${seats(totalCapacity)} for ${people} · ${-shortage} spare` : '';
+                    meter.dataset.state = shortage > 0 ? 'short' : 'ok';
+                    const fill = document.getElementById('seat-meter-fill');
+                    fill.style.width = `${totalCapacity ? Math.min(100, 100 * participantsCount / totalCapacity) : 0}%`;
+                    const divisions = Math.min(30, Math.max(1, totalCapacity));
+                    meter.querySelector('.seat-meter-track').style.maskImage =
+                        `repeating-linear-gradient(90deg, #000 0 calc(${100 / divisions}% - 4px), transparent 0 ${100 / divisions}%)`;
+                    document.getElementById('seat-unit').textContent = totalCapacity === 1 ? 'Seat' : 'Seats';
+                    document.getElementById('driver-unit').textContent = driversCount === 1 ? 'driver' : 'drivers';
+                    document.getElementById('seat-meter-text').textContent = shortage > 0
+                        ? `Need ${shortage} more seat${shortage === 1 ? '' : 's'}`
+                        : !driversCount ? 'Choose drivers to add seats' : !shortage ? 'All seats filled'
+                            : `${-shortage} spare seat${shortage === -1 ? '' : 's'}`;
+                    refreshTicket();
                 }
             }
 
@@ -1923,6 +2034,9 @@
 
             async function restore(draft, restoreFields) {
                 const form = getEventForm();
+                for (const timer of pickerSearchTimers.values()) clearTimeout(timer);
+                pickerSearchTimers.clear();
+                form.querySelectorAll('input[data-filter-role="search"]').forEach(input => { input.value = ''; });
                 const fieldsReady = Promise.resolve(restoreFields).then(() => true, () => false);
                 const participants = document.getElementById('participants-selection')?.dataset?.pageSource
                     ? requestPlannerPicker('participants', 0, false, draft, fieldsReady) : fieldsReady;
@@ -2036,6 +2150,10 @@
 
         function clearSelections() {
             plannerRestoreFailed = false;
+            editingPlan = null;
+            lastEdit = null;
+            if (back) back.hidden = true;
+            workspace?.classList.remove('editing');
             if (getEventForm()) getEventForm().inert = false;
             const calculate = document.getElementById('calculate-btn');
             if (calculate) calculate.disabled = false;
@@ -2054,7 +2172,8 @@
                             activityLocation.value = '';
                             if (activityLocation.dataset?.onDemand) {
                                 activityLocation.innerHTML = '<option value="">Choose location</option>';
-                                activityLocation.closest('#event-activity-location-select')?.querySelector('p')?.remove();
+                                const label = activityLocation.closest('#event-activity-location-select')?.querySelector('button span');
+                                if (label) label.textContent = 'Choose location';
                             }
                             activityLocation.dispatchEvent(new Event('change', { bubbles: true }));
                         }
@@ -2082,6 +2201,10 @@
 
         function validateBeforeCalculate() {
             if (deferPlannerSync || plannerRestoreFailed) return false;
+            if (editingPlan && plannerState.refresh().canSave && !routeSessionOrchestrator.requiresReload()) {
+                showRoutes();
+                return false;
+            }
             const {participantIds: participants, driverIds: drivers} = planSelection.read();
             const activityLocation = document.querySelector('select[name="activity_location_id"]');
             const routeTime = document.querySelector('input[name="route_time"]');
@@ -2113,28 +2236,6 @@
             }
 
             return true;
-        }
-
-        function stackedPlannerLayout() {
-            return !window.matchMedia('(min-width: 821px)').matches;
-        }
-
-        function scrollResultsIntoView(target) {
-            if (!target || target.id !== 'results-section') return;
-
-            const hasVisibleResults = target.children.length > 0 && !target.querySelector('.calculate-indicator');
-            if (!hasVisibleResults) return;
-            if (!stackedPlannerLayout()) return;
-
-            const anchor = document.getElementById('calculate-btn');
-            const scrollTarget = anchor || target;
-            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            window.requestAnimationFrame(() => {
-                scrollTarget.scrollIntoView({
-                    behavior: prefersReducedMotion ? 'auto' : 'smooth',
-                    block: 'start',
-                });
-            });
         }
 
         function setCalculateButtonLoading(isLoading) {
@@ -2290,7 +2391,8 @@
                     if (swappedSaveFields && restoreSaveFields(target, swappedSaveFields)) {
                         swappedSaveFields = null;
                     }
-                    scrollResultsIntoView(target);
+                    lastEdit = null;
+                    if (workspace) showRoutes();
                     plannerState.commitCalculation(event.detail.xhr, getSessionId());
                     refreshEtas();
                     return;
@@ -2302,10 +2404,15 @@
                     clearEventPlannerDraft();
                     swappedSaveFields = null;
                     plannerState.markSaved();
+                    lastEdit = null;
+                    syncUndo();
                 }
             });
         }
 
+        root.editPlan = editPlan;
+        root.toggleRoute = toggleRoute;
+        root.undoRoute = undoRoute;
         root.showToast = showToast;
         root.openRouteEditor = openRouteEditor;
         root.submitRouteEditor = submitRouteEditor;
