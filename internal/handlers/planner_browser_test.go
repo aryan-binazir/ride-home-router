@@ -131,10 +131,10 @@ window.addEventListener('load',()=>{
   check(!sheet.open && document.activeElement===button,'navigation did not restore focus');
  };
  const roster=['/participants','/drivers','/labels','/activity-locations','/vans'];
- const tab=nav.querySelector('.roster-tab-button');
+ const disclosure=nav.querySelector('.roster-menu'),tab=disclosure.querySelector('summary');
  if(wide){
-  check(nav.offsetHeight && !tab.offsetWidth,'mobile tabs on desktop');
-  nav.querySelector('summary').click();
+  check(nav.offsetHeight && nav.getBoundingClientRect().top===0,'desktop navigation moved');
+  tab.click();
   check(nav.querySelector('.roster-menu a').offsetWidth,'desktop roster did not open');
   document.querySelector('h1').click();
   check(!nav.querySelector('details').open,'desktop roster stayed open');
@@ -146,7 +146,19 @@ window.addEventListener('load',()=>{
   const tabs=[...nav.children].filter(el=>el.offsetWidth);
   check(tabs.length===4 && tabs.every(el=>el.offsetWidth>=44 && el.offsetHeight>=44),'expected four tappable tabs');
   check(document.querySelector('.ride-hero').offsetHeight<=96,'planner header too tall');
-  checkSheet(tab,roster);
+  tab.click();
+  const popup=disclosure.querySelector('div').getBoundingClientRect();
+  check(disclosure.open && popup.top>=0 && popup.bottom<bar.top && popup.left>=0 && popup.right<=innerWidth,'roster must fit above tabs');
+  check([...disclosure.querySelectorAll('a')].filter(a=>a.offsetWidth).map(a=>a.pathname).join()===roster.join(),'wrong mobile roster links');
+  for(const item of tabs){
+   const box=item.getBoundingClientRect();
+   check(item.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)),'roster blocks a tab');
+  }
+  tab.click();
+  check(!disclosure.open,'second tap did not close roster');
+  tab.click();
+  document.elementFromPoint(10,10).click();
+  check(!disclosure.open,'outside tap did not close roster');
   window.scrollTo(0,document.documentElement.scrollHeight);
   check(document.getElementById('calculate-btn').getBoundingClientRect().bottom<=nav.getBoundingClientRect().top,'tabs cover calculate');
   window.scrollTo(0,0);

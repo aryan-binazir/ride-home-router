@@ -43,7 +43,6 @@
                         {{end}}
                     </div>
                 </details>
-                <button type="button" class="roster-tab-button" aria-haspopup="dialog" aria-controls="nav-sheet">{{template "icon" "UsersRound"}} Roster</button>
                 {{block "history-settings-links" .}}
                 <a href="/history" {{if eq .ActivePage "history"}}class="active" aria-current="page"{{end}}>{{template "icon" "History"}} History</a>
                 <a href="/settings" {{if eq .ActivePage "settings"}}class="active" aria-current="page"{{end}} aria-label="Settings" title="Settings">{{template "icon" "Settings"}}<span>Settings</span></a>
@@ -62,21 +61,21 @@
         </main>
 
     </div>
+    {{if eq .ActivePage "home"}}
     <dialog id="nav-sheet" aria-labelledby="nav-sheet-title">
         <header>
-            <strong id="nav-sheet-title">Roster</strong>
+            <strong id="nav-sheet-title">Menu</strong>
             <button type="button" class="btn btn-ghost" aria-label="Close navigation" autofocus onclick="this.closest('dialog').close()">×</button>
         </header>
         <nav aria-labelledby="nav-sheet-title">
-            {{if eq .ActivePage "home"}}
             <div class="sheet-pages">
                 {{template "planner-link" .}}
                 {{template "history-settings-links" .}}
             </div>
-            {{end}}
             {{template "roster-links" .}}
         </nav>
     </dialog>
+    {{end}}
     <dialog id="route-editor-dialog" class="route-editor-dialog" aria-label="Edit plan"><div id="route-editor"></div></dialog>
 </body>
 </html>

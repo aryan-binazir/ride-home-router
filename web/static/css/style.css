@@ -232,8 +232,7 @@ summary:focus-visible {
   color: var(--ink);
 }
 
-.nav a.active, .roster-tab-button[aria-current],
-#nav-sheet a.active {
+.nav a.active, #nav-sheet a.active {
   background: var(--accent-bg);
   color: var(--accent);
   font-weight: 600;
@@ -2683,10 +2682,9 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
 .import-file-help pre { margin: 8px 0 16px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); overflow-x: auto; white-space: pre; }
 
 .appbar .nav { flex: 1; }
-.roster-tab-button, .settings-sign-out, .roster-menu a svg { display: none; }
+.settings-sign-out { display: none; }
 .nav-sign-out { flex-shrink: 0; }
 .nav-sign-out[hidden] { display: none; }
-.roster-menu { position: relative; }
 .roster-menu summary { list-style: none; }
 .roster-menu summary::-webkit-details-marker { display: none; }
 .roster-menu:has(.active) summary { color: var(--accent); }
@@ -2702,7 +2700,8 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   }
   .nav > a[href="/settings"] { margin-left: auto; min-width: 44px; justify-content: center; }
   .nav > a[href="/settings"] span { display: none; }
-  .roster-menu { height: 100%; }
+  .roster-menu { position: relative; height: 100%; }
+  .roster-menu a svg { display: none; }
   .roster-menu > div {
     position: absolute;
     top: 100%;
@@ -2724,7 +2723,7 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   }
   .app-shell { padding-bottom: var(--bottom-bar); }
   .appbar { display: contents; }
-  .brand-link, .roster-menu, .nav-sign-out { display: none; }
+  .brand-link, .roster-menu summary svg:last-child, .nav-sign-out { display: none; }
   .settings-sign-out:not([hidden]) { display: inline-flex; grid-column: 1 / -1; }
   .ride-hero {
     background-size: min(73vw, 355px) auto;
@@ -2743,11 +2742,11 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
     border: 1px solid var(--line);
     border-radius: 36px;
     background: var(--pane);
-    box-shadow: 0 6px 18px rgb(19 45 61 / 12%), 0 2px 5px rgb(19 45 61 / 5%);
+    box-shadow: 0 6px 18px rgb(19 45 61 / 12%), 0 2px 5px rgb(19 45 61 / 5%), 0 0 0 100vmax var(--nav-shade, transparent);
   }
-  .nav > a, .roster-tab-button {
+  .nav > a, .roster-menu { flex: 1; }
+  .nav > a, .roster-menu summary {
     display: flex;
-    flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -2762,6 +2761,63 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
     cursor: pointer;
   }
   .nav .ride-icon { width: 22px; height: 22px; }
+  .roster-menu summary { position: relative; }
+  .roster-menu:is([open], :has(.active)) summary { background: var(--accent-bg); color: var(--accent); }
+  .nav:has(.roster-menu[open]) { --nav-shade: rgb(19 45 61 / 9%); }
+  .nav:has(.roster-menu[open]) > a.active { background: transparent; }
+  /* Keep the tabs above the dismiss area so one tap can switch pages. */
+  .nav:has(.roster-menu[open])::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+  }
+  .roster-menu > div {
+    position: absolute;
+    bottom: calc(100% + 15px);
+    /* Align with the bar on phones and follow the second tab on wider screens. */
+    left: max(-1px, 37.5% - 150px);
+    width: min(246px, 100%);
+    max-height: calc(100dvh - var(--bottom-bar) - 26px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 21px;
+    background: var(--pane);
+    box-shadow: 0 8px 28px rgb(19 45 61 / 16%), 0 2px 6px rgb(19 45 61 / 7%);
+  }
+  .roster-menu[open] summary::before {
+    content: "";
+    position: absolute;
+    bottom: calc(100% + 14px);
+    width: 14px;
+    height: 14px;
+    transform: rotate(45deg);
+    background: var(--pane);
+    border: solid var(--line);
+    border-width: 0 1px 1px 0;
+    border-bottom-right-radius: 3px;
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    z-index: 1;
+  }
+  .roster-menu a {
+    position: relative;
+    min-height: 48px;
+    padding: 0 12px;
+    gap: 13px;
+    font-size: 15px;
+    font-weight: 550;
+    border-radius: 12px;
+    color: var(--ink);
+  }
+  .roster-menu a:not(.active) .ride-icon { color: var(--ink-2); }
+  .roster-menu a + a::before {
+    content: "";
+    position: absolute;
+    inset: 0 10px auto 47px;
+    border-top: 1px solid var(--line);
+  }
   html:has(#nav-sheet[open]) { overflow: hidden; }
   #nav-sheet {
     width: min(440px, 100% - 20px);
@@ -2782,8 +2838,7 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   #nav-sheet nav { padding: 0 10px 10px; }
   #nav-sheet a { min-height: 48px; gap: 12px; font-size: 15px; }
   #nav-sheet .ride-icon { width: 20px; height: 20px; }
-  .sheet-pages { display: none; }
-  .show-pages .sheet-pages { display: block; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+  .sheet-pages { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 }
 @media (max-width: 369px) {
   .ride-hero { background-size: 63vw auto; }

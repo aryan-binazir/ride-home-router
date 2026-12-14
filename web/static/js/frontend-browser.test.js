@@ -197,31 +197,44 @@ document.getElementById('evidence').textContent=JSON.stringify({writes,checked:d
     assert.equal(result.checked,true);
 });
 
-test('mobile roster sheet keeps page position and accepts replaced route menu buttons', {skip: !browser}, () => {
+test('mobile roster keeps page position and lets another tab navigate on the first tap', {skip: !browser}, () => {
     const css = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
     const result = run(`<style>${css}</style>
 <header class="appbar"><nav class="nav">
-  <details class="roster-menu"><summary>Roster</summary><a class="active" href="/drivers">Drivers</a></details>
-  <button class="roster-tab-button" aria-controls="nav-sheet">Roster</button>
+  <a href="#planner">Planner</a>
+  <details class="roster-menu"><summary>Roster</summary><div><a class="active" href="/drivers">Drivers</a></div></details>
+  <a href="#history">History</a><a href="#settings">Settings</a>
 </nav></header>
-<main><h1>Drivers</h1><button class="results-menu" aria-controls="nav-sheet">Menu</button></main>
-<dialog id="nav-sheet"><strong id="nav-sheet-title"></strong><button autofocus>Close</button></dialog>`, ['navigation.js'], `
-const tab=document.querySelector('.roster-tab-button'),sheet=document.getElementById('nav-sheet');
+<main><h1>Drivers</h1></main>`, ['navigation.js'], `
+const roster=document.querySelector('.roster-menu'),tab=roster.querySelector('summary');
 const top=document.querySelector('h1').getBoundingClientRect().top;
-const active=tab.ariaCurrent==='true' && getComputedStyle(tab).backgroundColor!=='rgba(0, 0, 0, 0)';
+const active=getComputedStyle(tab).backgroundColor!=='rgba(0, 0, 0, 0)';
 tab.click();
-const opened=sheet.matches(':modal') && document.activeElement===sheet.querySelector('button') && sheet.querySelector('strong').textContent==='Roster';
+const opened=roster.open;
 const shift=document.querySelector('h1').getBoundingClientRect().top-top;
-sheet.requestClose();
-const restored=!sheet.open && document.activeElement===tab;
+roster.querySelector('a').focus();
+document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+const restored=!roster.open && document.activeElement===tab;
+tab.click();
+const box=document.querySelector('[href="#history"]').getBoundingClientRect();
+document.elementFromPoint(box.x+box.width/2,box.y+box.height/2).click();
+document.getElementById('evidence').textContent=JSON.stringify({active,opened,restored,shift,closed:!roster.open,hash:location.hash,errors});`, true);
+    assert.deepEqual(result, {active:true, opened:true, restored:true, shift:0, closed:true, hash:'#history', errors:[]});
+});
+
+test('mobile results sheet accepts replaced menu buttons', {skip: !browser}, () => {
+    const result = run(`<details class="roster-menu"><summary>Roster</summary></details>
+<button class="results-menu" aria-controls="nav-sheet">Menu</button>
+<dialog id="nav-sheet"><button autofocus>Close</button></dialog>`, ['navigation.js'], `
+const sheet=document.getElementById('nav-sheet');
 const menu=document.querySelector('.results-menu'),replacement=menu.cloneNode(true);
 menu.replaceWith(replacement);
 replacement.click();
-const reopened=sheet.matches(':modal') && sheet.querySelector('strong').textContent==='Menu';
+const opened=sheet.matches(':modal') && document.activeElement===sheet.querySelector('button');
 sheet.click();
 const closed=!sheet.open && document.activeElement===replacement;
-document.getElementById('evidence').textContent=JSON.stringify({active,opened,restored,reopened,closed,shift,errors});`, true);
-    assert.deepEqual(result, {active:true, opened:true, restored:true, reopened:true, closed:true, shift:0, errors:[]});
+document.getElementById('evidence').textContent=JSON.stringify({opened,closed,errors});`, true);
+    assert.deepEqual(result, {opened:true, closed:true, errors:[]});
 });
 
 test('late authentication failure does not shift shared page content', {skip: !browser}, () => {
