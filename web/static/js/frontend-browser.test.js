@@ -333,3 +333,41 @@ document.getElementById('evidence').textContent = JSON.stringify({message, cance
         requests: [['DELETE', '/api/v1/participants/42']], errors: [],
     });
 });
+
+test('roster forms open as a dialog, preserve failed edits and close after a save', {skip: !browser}, () => {
+    const result = run('<dialog class="record-dialog"><form><input value="Draft"></form></dialog>', ['ui.js','roster.js'], `
+const target=document.querySelector('dialog'),elt=target.querySelector('form');
+function send(name, detail) {
+    elt.dispatchEvent(new CustomEvent('htmx:'+name,{bubbles:true,detail}));
+}
+send('afterSwap',{target});
+const opened=target.open;
+send('afterRequest',{elt:elt.querySelector('input'),successful:true});
+send('afterRequest',{elt,successful:false});
+send('afterRequest',{elt,successful:true,xhr:{getResponseHeader:()=>JSON.stringify({showToast:{type:'error'}})}});
+const retained=target.open && elt.querySelector('input').value==='Draft';
+send('afterRequest',{elt,successful:true});
+document.getElementById('evidence').textContent=JSON.stringify({opened,retained,closed:!target.open,errors});`);
+    assert.deepEqual(result, {opened:true,retained:true,closed:true,errors:[]});
+});
+
+test('planner direction and time have matching edges on phones and desktops', {skip: !browser}, () => {
+    const index = fs.readFileSync(path.join(__dirname, '../../templates/index.html'), 'utf8');
+    const controls = index.slice(index.indexOf('<div class="route-options">'), index.indexOf('<p class="visually-hidden" id="route-time-help"'));
+    const css = ['style', 'planner'].map(name => fs.readFileSync(path.join(__dirname, '../css', name + '.css'), 'utf8')).join('\n');
+    const result = run('<iframe style="border:0"></iframe>', [], `
+const frame=document.querySelector('iframe');
+const doc=frame.contentDocument;
+doc.body.className='planner-page';
+doc.body.innerHTML=${JSON.stringify('<style>'+css+'</style>'+controls)};
+doc.querySelector('#route-time').value='20:00';
+const layouts=[320,370,390,430,540,541,820,1440,2560].map(width=>{
+    frame.width=width;
+    const a=doc.querySelector('.radio-group').getBoundingClientRect(), b=doc.querySelector('#route-time').getBoundingClientRect();
+    return {width,height:a.height,aligned:a.height===b.height && (width<370 ? b.top>=a.bottom : a.top===b.top && a.right<=b.left),fits:b.right<=width};
+});
+document.getElementById('evidence').textContent=JSON.stringify({layouts,errors});`);
+    for (const layout of result.layouts) {
+        assert.ok(layout.aligned && layout.fits && layout.height >= 44, JSON.stringify(layout));
+    }
+});

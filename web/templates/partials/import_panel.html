@@ -24,7 +24,7 @@
                     <div class="table-container import-sheet-example">
                         <table aria-label="Example {{.}} Excel worksheet">
                             <thead><tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Location name</th>{{if eq . "driver"}}<th scope="col">Passenger capacity</th>{{end}}</tr></thead>
-                            <tbody><tr><td>Alex Morgan</td><td>123 Main St, Durham, NC 27701</td><td>Community center</td>{{if eq . "driver"}}<td>4</td>{{end}}</tr></tbody>
+                            <tbody><tr><td data-field="Name">Alex Morgan</td><td data-field="Address">123 Main St, Durham, NC 27701</td><td data-field="Location name">Community center</td>{{if eq . "driver"}}<td data-field="Passenger capacity">4</td>{{end}}</tr></tbody>
                         </table>
                     </div>
                     <p><strong>Name</strong> and <strong>Address</strong> are required. Include the street, city, state and ZIP code in Address. <strong>Location name</strong> is optional, such as a building or pickup point.</p>

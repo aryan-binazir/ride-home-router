@@ -1,6 +1,7 @@
 {{define "activity_location_row"}}
 <div class="list-card" id="activity-location-{{.ID}}">
-    <div class="d-flex justify-between align-center gap-2">
+    <div class="catalog-item">
+        <span class="catalog-icon">{{template "icon" "MapPin"}}</span>
         <div>
             <div class="d-flex align-center gap-2">
                 <strong>{{.Name}}</strong>
@@ -12,8 +13,8 @@
         </div>
         <div class="table-actions">
             <button hx-get="/api/v1/activity-locations/{{.ID}}/edit"
-                    hx-target="#activity-location-{{.ID}}"
-                    hx-swap="outerHTML"
+                    hx-target="#edit-record"
+                    hx-swap="innerHTML"
                     class="btn btn-sm btn-outline">
                 Edit
             </button>

@@ -1,13 +1,8 @@
 {{define "org_vehicle_form"}}
-<div class="list-card" id="org-vehicle-{{.OrgVehicle.ID}}">
+<div class="card">
     <div class="card-header">
-        <h3 class="card-title">Edit van</h3>
-        <button class="btn btn-sm btn-outline"
-                hx-get="/api/v1/org-vehicles/{{.OrgVehicle.ID}}"
-                hx-target="#org-vehicle-{{.OrgVehicle.ID}}"
-                hx-swap="outerHTML">
-            Cancel
-        </button>
+        <h3 class="card-title" id="record-title">Edit van</h3>
+        <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Cancel</button>
     </div>
 
     <form hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-put="/api/v1/org-vehicles/{{.OrgVehicle.ID}}"
@@ -16,18 +11,18 @@
           hx-indicator="#org-vehicle-form-loading-{{.OrgVehicle.ID}}">
         <div class="form-row">
             <div class="form-group">
-                <label class="form-label">Van name</label>
+                <label class="form-label" for="edit-name">Van name</label>
                 <input type="text"
-                       name="name"
+                       id="edit-name" name="name"
                        class="form-input"
                        value="{{.OrgVehicle.Name}}"
                        placeholder="e.g., School Van"
                        required>
             </div>
             <div class="form-group">
-                <label class="form-label">Available seats</label>
+                <label class="form-label" for="edit-capacity">Available seats</label>
                 <input type="number"
-                       name="capacity"
+                       id="edit-capacity" name="capacity"
                        class="form-input"
                        value="{{.OrgVehicle.Capacity}}"
                        min="1"

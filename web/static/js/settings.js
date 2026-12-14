@@ -1,4 +1,13 @@
 (function () {
+    const tabs = document.querySelectorAll('.settings-nav button');
+    for (const button of tabs) {
+        button.addEventListener('click', () => {
+            for (const item of tabs) {
+                item.setAttribute('aria-pressed', String(item === button));
+                document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+            }
+        });
+    }
     async function loadSettings() {
         try {
             const sections = [

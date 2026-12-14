@@ -12,7 +12,7 @@
     <td {{if .LabelNames}}data-col="Labels"{{end}}>
         {{if .LabelNames}}
         <div class="table-labels">
-            {{range .LabelNames}}<span class="badge badge-muted">{{.}}</span>{{end}}
+            {{range .LabelNames}}<span class="group-tag" data-tone="{{tone .}}">{{.}}</span>{{end}}
         </div>
         {{end}}
     </td>

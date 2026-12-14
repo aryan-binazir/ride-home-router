@@ -1,13 +1,8 @@
 {{define "activity_location_form"}}
-<div class="list-card" id="activity-location-{{.ActivityLocation.ID}}">
+<div class="card">
     <div class="card-header">
-        <h3 class="card-title">Edit location</h3>
-        <button class="btn btn-sm btn-outline"
-                hx-get="/api/v1/activity-locations/{{.ActivityLocation.ID}}"
-                hx-target="#activity-location-{{.ActivityLocation.ID}}"
-                hx-swap="outerHTML">
-            Cancel
-        </button>
+        <h3 class="card-title" id="record-title">Edit location</h3>
+        <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Cancel</button>
     </div>
 
     <form hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-put="/api/v1/activity-locations/{{.ActivityLocation.ID}}"
@@ -16,9 +11,9 @@
           hx-indicator="#activity-location-form-loading-{{.ActivityLocation.ID}}">
         <div class="form-row">
             <div class="form-group">
-                <label class="form-label">Location name</label>
+                <label class="form-label" for="edit-name">Location name</label>
                 <input type="text"
-                       name="name"
+                       id="edit-name" name="name"
                        class="form-input"
                        value="{{.ActivityLocation.Name}}"
                        placeholder="e.g., Soccer Practice"

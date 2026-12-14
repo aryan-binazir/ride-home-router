@@ -1,62 +1,72 @@
 {{define "content"}}
-<div class="page-header">
-    <div>
-        <h1 class="page-title">Settings</h1>
-        <p class="page-subtitle">Manage route preferences.</p>
+{{template "page_heading" dict "Title" "Settings" "Subtitle" "Manage ride preferences"}}
+<div class="settings-layout">
+    {{if .IsAdmin}}
+    <div class="settings-nav" role="group" aria-label="Settings sections">
+        <button type="button" class="btn" aria-controls="preferences" aria-pressed="true">{{template "icon" "Settings"}} Preferences</button>
+        <button type="button" class="btn" aria-controls="access" aria-pressed="false">{{template "icon" "UsersRound"}} Access</button>
     </div>
+    {{end}}
+    <div id="preferences">
+        <div class="card">
+            <h2>{{template "icon" "Route"}} Route preferences</h2>
+            <p class="text-muted">For the planner and saved events.</p>
+
+            <form id="settings-form"
+                  hx-put="/api/v1/settings"
+                  hx-swap="none"
+                  hx-indicator="#settings-loading">
+                <div class="form-group">
+                    <label class="form-label">Distance units</label>
+                    <div class="d-flex align-center gap-2">
+                        <label class="checkbox-label">
+                            <input type="checkbox"
+                                   name="use_miles"
+                                   class="form-checkbox"
+                                   {{if .Settings.UseMiles}}checked{{end}}>
+                            <span>Use miles instead of kilometers</span>
+                        </label>
+                    </div>
+                </div>
+
+                {{if .IsAdmin}}
+                <div class="form-group">
+                    <label class="form-label" for="sme-email">Reviewer email</label>
+                    <input type="email"
+                           id="sme-email"
+                           name="sme_email"
+                           class="form-input"
+                           value="{{.Settings.SMEEmail}}">
+                    <p class="form-help">Route edits saved by this person help improve route suggestions. Leave blank to turn this off.</p>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox"
+                               name="collect_reviewer_notes"
+                               class="form-checkbox"
+                               {{if .Settings.CollectReviewerNotes}}checked{{end}}>
+                        <span>Collect reviewer notes</span>
+                    </label>
+                    <p class="form-help">Offer the reviewer a "Give feedback" button to explain their route edits before saving.</p>
+                </div>
+
+                {{end}}
+
+                <div class="d-flex align-center gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        Save preferences
+                    </button>
+                    <span class="loading htmx-indicator" id="settings-loading"></span>
+                </div>
+            </form>
+        </div>
+        {{if .IsAdmin}}<div id="google-key-slot"></div>{{end}}
+    </div>
+    {{if .IsAdmin}}
+    <div id="access" hidden>
+        <div id="access-slot"></div>
+        <div id="admins-slot"></div>
+    </div>
+    {{end}}
 </div>
-
-<div class="card">
-    <h3>Route preferences</h3>
-    <p class="text-muted">These preferences apply to event planning and saved history.</p>
-
-    <form id="settings-form"
-          hx-put="/api/v1/settings"
-          hx-swap="none"
-          hx-indicator="#settings-loading">
-        <div class="form-group">
-            <label class="form-label">Distance units</label>
-            <div class="d-flex align-center gap-2">
-                <label class="checkbox-label">
-                    <input type="checkbox"
-                           name="use_miles"
-                           class="form-checkbox"
-                           {{if .Settings.UseMiles}}checked{{end}}>
-                    <span>Use miles instead of kilometers</span>
-                </label>
-            </div>
-        </div>
-
-        {{if .IsAdmin}}
-        <div class="form-group">
-            <label class="form-label" for="sme-email">Reviewer email</label>
-            <input type="email"
-                   id="sme-email"
-                   name="sme_email"
-                   class="form-input"
-                   value="{{.Settings.SMEEmail}}">
-            <p class="form-help">Route edits saved by this person help improve route suggestions. Leave blank to turn this off.</p>
-        </div>
-        <div class="form-group">
-            <label class="checkbox-label">
-                <input type="checkbox"
-                       name="collect_reviewer_notes"
-                       class="form-checkbox"
-                       {{if .Settings.CollectReviewerNotes}}checked{{end}}>
-                <span>Collect reviewer notes</span>
-            </label>
-            <p class="form-help">Offer the reviewer a "Give feedback" button to explain their route edits before saving.</p>
-        </div>
-
-        {{end}}
-
-        <div class="d-flex align-center gap-2">
-            <button type="submit" class="btn btn-primary">
-                Save preferences
-            </button>
-            <span class="loading htmx-indicator" id="settings-loading"></span>
-        </div>
-    </form>
-</div>
-{{if .IsAdmin}}<div id="google-key-slot"></div><div id="access-slot"></div><div id="admins-slot"></div>{{end}}
 {{end}}

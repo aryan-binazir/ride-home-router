@@ -1,6 +1,6 @@
 {{define "label_list"}}
 {{if .Labels}}
-<table data-cards>
+<table class="label-cards">
     <thead>
         <tr>
             <th>Name</th>
@@ -11,10 +11,10 @@
     </thead>
     <tbody id="labels-tbody">
         {{range .Labels}}
-        <tr id="label-{{.ID}}" data-search="{{.Name}}">
-            <td data-col="Name">{{.Name}}</td>
-            <td data-col="Participants">{{.ParticipantCount}}</td>
-            <td data-col="Drivers">{{.DriverCount}}</td>
+        <tr id="label-{{.ID}}" data-search="{{.Name}}" data-tone="{{tone .Name}}">
+            <td data-col="Name"><span class="catalog-icon">{{template "icon" "Tag"}}</span>{{.Name}}</td>
+            <td data-col="Participants">{{template "icon" "UsersRound"}} {{.ParticipantCount}} {{pluralize .ParticipantCount "participant"}}</td>
+            <td data-col="Drivers">{{template "icon" "CarFront"}} {{.DriverCount}} {{pluralize .DriverCount "driver"}}</td>
             <td class="table-actions-cell">
                 <div class="table-actions">
                     <button type="button"

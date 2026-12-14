@@ -8,6 +8,7 @@
                 aria-expanded="false"
                 aria-controls="event-detail-{{.ID}}"
                 onclick="toggleEventDetail(this.closest('.event-item'), {{.ID}}, this)">
+            <span class="date-stamp" aria-hidden="true">{{.EventDate.UTC.Format "Jan"}}<strong>{{.EventDate.UTC.Format "02"}}</strong></span>
             <span class="event-chevron" aria-hidden="true"></span>
             <time class="event-date" datetime="{{formatDate .EventDate}}">{{formatLongDate .EventDate}}</time>
             <span class="event-toggle-label">View details</span>
@@ -24,9 +25,9 @@
 
     {{if .Summary}}
     <div class="event-meta">
-        <span>{{.Summary.TotalParticipants}} {{pluralize .Summary.TotalParticipants "participant"}}</span>
-        <span>{{.Summary.TotalDrivers}} {{pluralize .Summary.TotalDrivers "driver"}}</span>
-        {{if gt .Summary.TotalDistanceMeters 0.0}}<span>{{formatDistance .Summary.TotalDistanceMeters $useMiles}}</span>{{end}}
+        <span>{{template "icon" "UsersRound"}} {{.Summary.TotalParticipants}} {{pluralize .Summary.TotalParticipants "participant"}}</span>
+        <span>{{template "icon" "CarFront"}} {{.Summary.TotalDrivers}} {{pluralize .Summary.TotalDrivers "driver"}}</span>
+        {{if gt .Summary.TotalDistanceMeters 0.0}}<span>{{template "icon" "Route"}} {{formatDistance .Summary.TotalDistanceMeters $useMiles}}</span>{{end}}
         {{if gt .Summary.OrgVehiclesUsed 0}}
         <span class="badge badge-warning">Van used</span>
         {{end}}
