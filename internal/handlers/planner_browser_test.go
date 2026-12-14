@@ -150,8 +150,34 @@ window.addEventListener('load',()=>{
  }
  fits('html,.appbar,.ride-panel,.ride-ticket,.route-options,.choose-people');
  if(wide)check(document.documentElement.scrollHeight===innerHeight,'planner extends below viewport');
- check(document.querySelector('.ride-ticket [data-picker-summary=participants]').textContent==='1','ticket missed the rider');
- check(document.querySelector('.ride-ticket [data-picker-summary=seats]').textContent==='4','ticket missed the seats');
+ const meter=document.getElementById('seat-meter'), track=meter.querySelector('.seat-meter-track');
+ const checkMeter=(text,percent,fill,state)=>{
+  check(document.getElementById('seat-meter-text').textContent===text,'wrong seat count for '+text);
+  check(document.getElementById('seat-meter-percent').textContent===percent,'wrong percentage for '+text);
+  check(meter.dataset.state===state,'wrong capacity state for '+text);
+  check(track.offsetWidth>0 && Math.abs(track.firstElementChild.offsetWidth-track.offsetWidth*fill)<1,'wrong fill for '+text);
+  check(meter.offsetHeight<=24 && meter.scrollWidth<=meter.clientWidth,'seat meter wrapped or overflowed for '+text);
+ };
+ checkMeter('1 / 4 seats','25%',.25,'ok');
+ const riders=document.querySelectorAll('.participant-checkbox'), drivers=document.querySelectorAll('.driver-checkbox');
+ const selectPeople=(riderCount,driverCount)=>{
+  riders.forEach((input,i)=>input.checked=i<riderCount);
+  drivers.forEach((input,i)=>input.checked=i<driverCount);
+  drivers[0].dispatchEvent(new Event('change',{bubbles:true}));
+ };
+ selectPeople(276,75);
+ checkMeter('276 / 300 seats','92%',.92,'ok');
+ selectPeople(299,75);
+ checkMeter('299 / 300 seats','<100%',299/300,'ok');
+ selectPeople(300,75);
+ checkMeter('300 / 300 seats','100%',1,'ok');
+ selectPeople(301,75);
+ checkMeter('301 / 300 seats','>100%',1,'short');
+ selectPeople(315,75);
+ checkMeter('315 / 300 seats','105%',1,'short');
+ selectPeople(1,0);
+ checkMeter('Choose drivers to add seats','',0,'short');
+ selectPeople(1,1);
  const target=document.querySelector('#results-section'), xhr={};
  document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest",{detail:{xhr,elt:document.getElementById("calculate-btn")}}));
  target.innerHTML=ROUTE_HTML;

@@ -53,13 +53,10 @@
             </section>
             <section class="ride-ticket">
                 <h2>Ride summary</h2>
-                <div class="ticket-counts">
-                    <div><strong data-picker-summary="participants">0</strong>Riders</div>
-                    <div><strong data-picker-summary="seats">0</strong><span id="seat-unit">Seats</span> across <span data-picker-summary="drivers">0</span> <span id="driver-unit">drivers</span></div>
-                </div>
-                <div id="seat-meter" data-state="empty">
+                <div id="seat-meter" role="status">
+                    <span id="seat-meter-text">Choose drivers to add seats</span>
                     <div class="seat-meter-track" aria-hidden="true"><div id="seat-meter-fill"></div></div>
-                    <p id="seat-meter-text" role="status"></p>
+                    <strong id="seat-meter-percent"></strong>
                 </div>
                 <div class="ticket-trip">{{template "icon" "MapPin"}} <strong id="ticket-location">Choose location</strong> <span id="ticket-mode"></span></div>
                 <button type="button"

@@ -110,14 +110,21 @@
 .choose-people > span:last-child { margin-left: auto; color: var(--accent); white-space: nowrap; font-weight: 520; }
 .choose-people:hover strong { color: var(--accent); }
 .ride-ticket { background: #163547; color: white; border: 0; }
-.ticket-counts { display: flex; gap: 14px; margin-block: 1.5em; color: #c0d2db; font-size: .94em; }
-.ticket-counts div { flex: 1; }
-.ticket-counts strong { display: block; color: white; font: 760 3em/1.2 var(--display); }
-#seat-meter { color: #91e7cd; }
+#seat-meter {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 1.5em;
+  color: #91e7cd;
+  font-variant-numeric: tabular-nums;
+  min-height: 24px;
+}
 #seat-meter[data-state=short] { color: #ffce75; }
-.seat-meter-track { border-radius: 3px; background: #476272; height: 9px; overflow: hidden; }
-#seat-meter-fill { background: currentColor; height: 100%; width: 0; }
-#seat-meter-text { margin: 1em 0 0; font-weight: 550; min-height: 1.5em; }
+#seat-meter-text { color: white; font-size: 14px; font-weight: 600; }
+.seat-meter-track { flex: 1; border-radius: 9px; background: #476272; height: 9px; }
+#seat-meter-fill { background: currentColor; border-radius: inherit; height: 100%; width: 0; }
+#seat-meter-percent { font: 750 19px/24px var(--display); letter-spacing: -.035em; }
+#seat-meter-percent:empty { display: none; }
 .ticket-trip {
   display: flex;
   align-items: center;
@@ -357,10 +364,7 @@
   .choose-people { padding-block: 10px; gap: 10px; }
   .choose-people > .ride-icon { width: 36px; height: 36px; padding: 9px; }
   .ride-ticket h2, .ticket-trip { display: none; }
-  .ticket-counts { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; gap: 18px; }
-  .ticket-counts strong { display: inline; font-size: 1.45em; margin-right: 6px; }
-  .ticket-counts div:last-child { text-align: right; }
-  #seat-meter-text { margin: 8px 0; }
+  #seat-meter { margin: 0 0 16px; }
   .routes-container .results-body { padding: 0 0 24px; }
   .ride-toolbar { display: block; margin-bottom: 12px; }
   .ride-stats { display: grid; grid-template-columns: .9fr .9fr 1.2fr 1.15fr; gap: 0; padding-top: 12px; }

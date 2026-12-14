@@ -1789,19 +1789,18 @@
 
                 const meter = document.getElementById('seat-meter');
                 if (meter) {
-                    const shortage = participantsCount - totalCapacity;
-                    meter.dataset.state = shortage > 0 ? 'short' : 'ok';
-                    const fill = document.getElementById('seat-meter-fill');
-                    fill.style.width = `${totalCapacity ? Math.min(100, 100 * participantsCount / totalCapacity) : 0}%`;
-                    const divisions = Math.min(30, Math.max(1, totalCapacity));
-                    meter.querySelector('.seat-meter-track').style.maskImage =
-                        `repeating-linear-gradient(90deg, #000 0 calc(${100 / divisions}% - 4px), transparent 0 ${100 / divisions}%)`;
-                    document.getElementById('seat-unit').textContent = totalCapacity === 1 ? 'Seat' : 'Seats';
-                    document.getElementById('driver-unit').textContent = driversCount === 1 ? 'driver' : 'drivers';
-                    document.getElementById('seat-meter-text').textContent = shortage > 0
-                        ? `Need ${shortage} more seat${shortage === 1 ? '' : 's'}`
-                        : !driversCount ? 'Choose drivers to add seats' : !shortage ? 'All seats filled'
-                            : `${-shortage} spare seat${shortage === -1 ? '' : 's'}`;
+                    const percent = totalCapacity ? 100 * participantsCount / totalCapacity : 0;
+                    meter.dataset.state = participantsCount > totalCapacity ? 'short' : 'ok';
+                    document.getElementById('seat-meter-text').textContent = totalCapacity
+                        ? `${participantsCount} / ${totalCapacity} seat${totalCapacity === 1 ? '' : 's'}`
+                        : 'Choose drivers to add seats';
+                    document.getElementById('seat-meter-fill').style.width = `${Math.min(100, percent)}%`;
+                    // Reserve 100% for an exact fit, even when one rider barely changes the percentage.
+                    let label = totalCapacity ? `${Math.round(percent)}%` : '';
+                    if (label === '100%' && participantsCount !== totalCapacity) {
+                        label = participantsCount > totalCapacity ? '>100%' : '<100%';
+                    }
+                    document.getElementById('seat-meter-percent').textContent = label;
                     refreshTicket();
                 }
             }
