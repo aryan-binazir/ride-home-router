@@ -222,10 +222,6 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 .calculation-day:last-child .calculation-times { margin-bottom: 0; }
 
 @media(max-width: 820px) {
-  .standard-page .ride-hero { background-size: min(72vw,400px) auto; background-position: right -12vw bottom; }
-  .standard-page .ride-hero .ride-width { min-height: 128px; justify-content: start; padding-top: 22px; }
-  .standard-page .ride-hero h1 { font-size: clamp(27px,7.5vw,36px); }
-  .standard-page .ride-hero p { font-size: 13px; margin-top: 10px; max-width: 45%; }
   .standard-page .panel-header:has(.roster-tabs) { flex-direction: column-reverse; padding-bottom: 12px; }
   .page-actions .btn { flex: auto; }
   .standard-page .roster-tabs { align-self: stretch; }
@@ -279,7 +275,6 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 }
 @media(max-width: 369px) {
   .standard-page { --gutter: 12px; --inset: 12px; }
-  .standard-page .ride-hero { background-size: 63vw auto; }
   .standard-page .page-actions .btn { padding-inline: 8px; gap: 6px; }
   .search-row .btn svg, .catalog-head .btn svg { display: none; }
   .event-header { gap: 6px; }

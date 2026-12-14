@@ -1,11 +1,11 @@
 (function () {
-    const toggle = document.querySelector('.nav-toggle');
+    let toggle;
     const navigation = document.getElementById('primary-navigation');
     const backdrop = document.querySelector('.nav-backdrop');
     const closeButton = document.querySelector('.nav-close');
-    if (!toggle || !navigation || !backdrop || !closeButton) return;
+    if (!navigation || !backdrop || !closeButton) return;
     const main = document.querySelector('.app-main');
-    const narrow = window.matchMedia('(max-width: 800px)');
+    const narrow = window.matchMedia('(max-width: 820px)');
     const roster = navigation.querySelector('.roster-menu');
     if (roster) {
         const syncRoster = () => { roster.open = narrow.matches; };
@@ -25,15 +25,20 @@
         });
     }
     function close(returnFocus = false) {
+        if (!toggle) return;
         toggle.setAttribute('aria-expanded', 'false');
         navigation.classList.remove('is-open');
         document.body.classList.remove('nav-open');
         backdrop.hidden = true;
         if (main) main.inert = false;
         if (returnFocus) toggle.focus();
+        toggle = null;
     }
-    toggle.addEventListener('click', () => {
-        if (toggle.getAttribute('aria-expanded') === 'true') { close(true); return; }
+    // Route results replace the visible heading after calculation and edits.
+    document.addEventListener('click', event => {
+        const button = event.target.closest('.nav-toggle');
+        if (!button || !narrow.matches) return;
+        toggle = button;
         toggle.setAttribute('aria-expanded', 'true');
         navigation.classList.add('is-open');
         document.body.classList.add('nav-open');
@@ -47,7 +52,7 @@
     backdrop.addEventListener('click', () => close(true));
     narrow.addEventListener('change', () => close());
     document.addEventListener('keydown', event => {
-        if (toggle.getAttribute('aria-expanded') !== 'true') return;
+        if (!toggle) return;
         if (event.key === 'Escape') { close(true); return; }
         if (event.key !== 'Tab') return;
         const items = Array.from(navigation.querySelectorAll('a[href], summary, button:not([hidden])'))
