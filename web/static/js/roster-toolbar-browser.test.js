@@ -19,7 +19,7 @@ function fixture(kind) {
     assert.ok(section, `${kind} roster section exists`);
     assert.ok(section.includes(`{{template "${singular}_list" .}}`));
     const markup = section.replace(`{{template "${singular}_list" .}}`, `<table><tbody id="${kind}-tbody">${rows}</tbody></table>`).replace(/{{.*?}}/gs, '');
-    return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${fs.readFileSync(path.join(root, 'web/static/css/style.css'), 'utf8')}</style></head>
+    return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${['style','pages'].map(name => fs.readFileSync(path.join(root, 'web/static/css', name + '.css'), 'utf8')).join('\n')}</style></head>
 <body class="standard-page"><div class="app-shell"><main class="app-main"><div class="main">${markup}</div></main></div>
 <script>window.browserErrors=[];window.addEventListener('error',e=>browserErrors.push(e.message));</script>
 <script>${fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8')}</script>
@@ -27,6 +27,9 @@ function fixture(kind) {
 <script>
 window.addEventListener('load', () => {
  const toolbar=document.querySelector('.roster-toolbar .bulk-toolbar');
+ const toggle=document.querySelector('[aria-controls="bulk-actions"]');
+ const collapsed=getComputedStyle(toolbar).display==='none';
+ toggle.click();
  const count=toolbar.querySelector('.panel-count');
  const buttons=[...toolbar.querySelectorAll('button')];
  const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
@@ -37,7 +40,7 @@ window.addEventListener('load', () => {
    return {...rect(button),text:button.textContent.trim(),textRects,clientWidth:button.clientWidth,scrollWidth:button.scrollWidth};
   }),pageWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth});
  const selected=()=>[...document.querySelectorAll('input[data-bulk-row]:checked')].map(input=>input.value);
- const out={viewport:innerWidth,initial:count.textContent.trim(),initialLayout:measure()};
+ const out={collapsed,viewport:innerWidth,initial:count.textContent.trim(),initialLayout:measure()};
  buttons[0].click();out.selectedCount=count.textContent.trim();out.selected=selected();out.selectedLayout=measure();
  buttons[1].click();out.clearedCount=count.textContent.trim();out.cleared=selected();out.clearedLayout=measure();
  out.errors=browserErrors;window.evidence=out;
@@ -59,6 +62,7 @@ for (const kind of ['drivers', 'participants']) {
                 assert.ok(result, 'browser produced measurement evidence');
                 assert.deepEqual(result.errors, [], 'real scripts run without browser errors');
                 assert.equal(result.viewport, width);
+                assert.ok(result.collapsed, 'label actions stay out of the way until requested');
                 assert.equal(result.initial, '0 selected');
                 assert.equal(result.selectedCount, '2 selected');
                 assert.deepEqual(result.selected, ['1', '2'], 'hidden row stays unselected');

@@ -1,31 +1,13 @@
 {{define "content"}}
-<div class="page-header">
-    <div>
-        <h1 class="page-title">Drivers</h1>
-        <p class="page-subtitle">Add drivers and set the capacity of their personal vehicles. Vans are assigned later while planning each event.</p>
-    </div>
-    <div class="page-actions">
-        <button class="btn btn-primary"
-                hx-get="/api/v1/drivers/new"
-                hx-target="#driver-form-container"
-                hx-swap="innerHTML" hx-indicator="this" hx-disabled-elt="this">
-            Add driver
-        </button>
-    </div>
-</div>
+{{template "page_heading" dict "Title" "Drivers" "Subtitle" "Personal vehicles and seats"}}
+
+<dialog class="record-dialog" aria-labelledby="record-title" id="driver-form-container"></dialog>
+<div id="error-container"></div>
 
 {{template "import_panel" "driver"}}
 
-<div id="driver-form-container" class="mb-4"></div>
-
-<div id="error-container"></div>
-
 <section id="drivers-roster" class="panel">
     <div class="panel-header">
-        <div>
-            <h3 class="panel-title">Driver pool</h3>
-            <p class="panel-subtitle">Maintain personal vehicle capacity and home addresses for routing.</p>
-        </div>
         <div class="roster-tabs" role="group" aria-label="Driver roster view">
             <button type="button"
                     id="drivers-active-tab"
@@ -45,13 +27,33 @@
                 Deleted
             </button>
         </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-outline" aria-controls="import-panel" onclick="openImport()">{{template "icon" "Upload"}} Import</button>
+            <button class="btn btn-primary"
+                    hx-get="/api/v1/drivers/new"
+                    hx-target="#driver-form-container"
+                    hx-swap="innerHTML" hx-indicator="this" hx-disabled-elt="this">
+                {{template "icon" "Plus"}} Add driver
+            </button>
+        </div>
     </div>
 
     <div id="drivers-active" class="roster-pane">
     <form id="driver-bulk-form" data-roster-kind="drivers" hx-sync="this:queue last" onsubmit="return false">
     <div class="panel-toolbar panel-toolbar-stack roster-toolbar">
+        <div class="search-row">
+            <div class="roster-search">{{template "icon" "Search"}}
+                <input type="search"
+                       id="drivers-search" name="search" value="{{.Pagination.Search}}"
+                       class="form-input form-input-search"
+                       placeholder="Search…"
+                       aria-label="Search drivers"
+                       oninput="filterTable(this, 'drivers-tbody')">
+            </div>
+            {{if .Labels}}<button class="btn btn-outline" type="button" aria-expanded="false" aria-controls="bulk-actions" onclick="toggleBulkActions(this)">{{template "icon" "Tag"}} Labels</button>{{end}}
+        </div>
         {{if .Labels}}
-        <div class="bulk-toolbar">
+        <div class="bulk-toolbar" id="bulk-actions">
             <span class="panel-count text-muted"><span id="drivers-bulk-selected-count">0</span> selected</span>
             <button type="button" class="btn btn-sm btn-outline" onclick="selectVisibleTableRows('drivers-tbody', true)">Select visible</button>
             <button type="button" class="btn btn-sm btn-outline" onclick="clearTableSelection('drivers-tbody')">Clear selection</button>
@@ -59,12 +61,6 @@
             <button type="button" class="btn btn-sm btn-outline" hx-get="/api/v1/planner/label-editor?kind=drivers&amp;action=remove" hx-target="#route-editor">Remove label</button>
         </div>
         {{end}}
-        <input type="search"
-               id="drivers-search" name="search" value="{{.Pagination.Search}}"
-               class="form-input form-input-search"
-               placeholder="Search drivers…"
-               aria-label="Search drivers"
-               oninput="filterTable(this, 'drivers-tbody')">
     </div>
 
     <div id="drivers-list"

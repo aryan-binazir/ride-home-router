@@ -1,32 +1,30 @@
 {{define "content"}}
-<div class="page-header">
-    <div>
-        <h1 class="page-title">Vans</h1>
-        <p class="page-subtitle">Add shared vans and assign one to a selected driver when planning an event.</p>
+{{template "page_heading" dict "Title" "Vans" "Subtitle" "Shared vehicles for rides"}}
+
+<dialog id="new-record" class="record-dialog" aria-labelledby="create-title">
+    <div class="card-header">
+        <h2 id="create-title">Add van</h2>
+        <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Cancel</button>
     </div>
-</div>
-
-<div class="card">
-    <h3>Saved vans</h3>
-
     <form hx-sync="this:drop" hx-disabled-elt="find button[type=submit]" hx-post="/api/v1/org-vehicles"
           hx-target="#org-vehicle-list"
           hx-swap="beforeend"
           hx-on::after-request="if(event.detail.successful && event.detail.elt === this && event.detail.requestConfig.verb === 'post') { this.reset(); const empty = document.getElementById('no-vans-message'); if (empty) empty.remove(); }"
-          class="mb-4">
+          class="record-create">
+        <p class="text-muted">Add shared vans and assign one to a selected driver when planning an event.</p>
         <div class="form-row">
             <div class="form-group">
-                <label class="form-label">Van name</label>
+                <label class="form-label" for="create-name">Van name</label>
                 <input type="text"
-                       name="name"
+                       id="create-name" name="name"
                        class="form-input"
                        placeholder="e.g., School Van"
                        required>
             </div>
             <div class="form-group">
-                <label class="form-label">Available seats</label>
+                <label class="form-label" for="create-capacity">Available seats</label>
                 <input type="number"
-                       name="capacity"
+                       id="create-capacity" name="capacity"
                        class="form-input"
                        placeholder="e.g. 12"
                        min="1"
@@ -37,7 +35,13 @@
             </div>
         </div>
     </form>
-
+</dialog>
+<dialog id="edit-record" class="record-dialog" aria-labelledby="record-title"></dialog>
+<div class="catalog">
+    <div class="catalog-head">
+        <h2>Saved vans</h2>
+        <button class="btn btn-primary" type="button" onclick="document.getElementById('new-record').showModal()">{{template "icon" "Plus"}} Add van</button>
+    </div>
     <div id="org-vehicle-list">
         {{if .OrgVehicles}}
         {{range .OrgVehicles}}

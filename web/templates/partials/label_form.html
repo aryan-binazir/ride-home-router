@@ -1,9 +1,9 @@
 {{define "label_form"}}
 <div class="card">
     <div class="card-header">
-        <h3 class="card-title">{{if .Label.ID}}Edit{{else}}Add{{end}} label</h3>
+        <h3 class="card-title" id="record-title">{{if .Label.ID}}Edit{{else}}Add{{end}} label</h3>
         <button class="btn btn-sm btn-outline"
-                onclick="document.getElementById('label-form-container').innerHTML = ''">
+                onclick="this.closest('dialog').close()">
             Cancel
         </button>
     </div>
@@ -15,13 +15,12 @@
           {{end}}
           hx-target="#labels-list"
           hx-swap="innerHTML"
-          hx-indicator="#label-form-loading"
-          hx-on::after-request="if(event.detail.successful && event.detail.elt === this) document.getElementById('label-form-container').innerHTML = ''">
+          hx-indicator="#label-form-loading">
 
         <div class="form-group">
-            <label class="form-label">Name</label>
+            <label class="form-label" for="edit-name">Name</label>
             <input type="text"
-                   name="name"
+                   id="edit-name" name="name"
                    class="form-input"
                    value="{{.Label.Name}}"
                    placeholder="Label name"

@@ -11,7 +11,7 @@
                onchange="updateBulkSelectionCount('drivers-tbody')">
         </label>
     </td>
-    <td data-col="Name">{{.Driver.Name}}</td>
+    <td data-col="Name"><div class="person-name"><span class="initials" aria-hidden="true">{{initials .Driver.Name}}</span>{{.Driver.Name}}</div></td>
     <td data-col="Address">
         <div class="address-cell">
             {{template "address_match_marker" dict "Kind" "drivers" "ID" .Driver.ID "Row" (printf "driver-%d" .Driver.ID) "Name" .Driver.Name "Match" .Driver.AddressMatch "Address" .Driver.Address "Matched" .Driver.MatchedAddress}}
@@ -29,12 +29,12 @@
         {{if .LabelNames}}
         <div class="table-labels">
             {{range .LabelNames}}
-            <span class="badge badge-muted">{{.}}</span>
+            <span class="group-tag" data-tone="{{tone .}}">{{.}}</span>
             {{end}}
         </div>
         {{end}}
     </td>
-    <td data-col="Available capacity">{{.Driver.VehicleCapacity}}</td>
+    <td data-col="Available capacity">{{template "icon" "CarFront"}} {{.Driver.VehicleCapacity}} {{pluralize .Driver.VehicleCapacity "seat"}}</td>
     <td class="text-muted coordinate-detail" {{if and .Driver.Lat .Driver.Lng}}data-col="Coordinates"{{end}}>
         {{if and .Driver.Lat .Driver.Lng}}
         {{printf "%.4f, %.4f" .Driver.Lat .Driver.Lng}}

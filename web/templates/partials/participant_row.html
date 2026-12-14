@@ -11,7 +11,7 @@
                onchange="updateBulkSelectionCount('participants-tbody')">
         </label>
     </td>
-    <td data-col="Name">{{.Participant.Name}}</td>
+    <td data-col="Name"><div class="person-name"><span class="initials" aria-hidden="true">{{initials .Participant.Name}}</span>{{.Participant.Name}}</div></td>
     <td data-col="Address">
         <div class="address-cell">
             {{template "address_match_marker" dict "Kind" "participants" "ID" .Participant.ID "Row" (printf "participant-%d" .Participant.ID) "Name" .Participant.Name "Match" .Participant.AddressMatch "Address" .Participant.Address "Matched" .Participant.MatchedAddress}}
@@ -29,7 +29,7 @@
         {{if .LabelNames}}
         <div class="table-labels">
             {{range .LabelNames}}
-            <span class="badge badge-muted">{{.}}</span>
+            <span class="group-tag" data-tone="{{tone .}}">{{.}}</span>
             {{end}}
         </div>
         {{end}}

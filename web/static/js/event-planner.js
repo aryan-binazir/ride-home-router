@@ -1069,6 +1069,8 @@
                 container.setAttribute('aria-atomic', 'true');
                 document.body.appendChild(container);
             }
+            const record = document.querySelector('dialog.record-dialog[open]');
+            if (record && container.parentElement !== record) record.append(container);
             return container;
         }
 

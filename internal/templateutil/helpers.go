@@ -18,7 +18,14 @@ const (
 
 func FuncMap() template.FuncMap {
 	return template.FuncMap{
-		"asset":      web.AssetURL,
+		"asset": web.AssetURL,
+		"tone": func(name string) int {
+			var sum uint32
+			for _, letter := range name {
+				sum = sum*31 + uint32(letter)
+			}
+			return int(sum%6) + 1
+		},
 		"formatDate": formatCalendarDateUTC,
 		"formatLongDate": func(t time.Time) string {
 			return t.UTC().Format("Mon, Jan 2, 2006")

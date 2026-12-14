@@ -1,6 +1,7 @@
 {{define "org_vehicle_row"}}
 <div class="list-card" id="org-vehicle-{{.ID}}">
-    <div class="d-flex justify-between align-center gap-2">
+    <div class="catalog-item">
+        <div class="van-art" aria-hidden="true"></div>
         <div>
             <div class="d-flex align-center gap-2">
                 <strong>{{.Name}}</strong>
@@ -9,8 +10,8 @@
         </div>
         <div class="table-actions">
             <button hx-get="/api/v1/org-vehicles/{{.ID}}/edit"
-                    hx-target="#org-vehicle-{{.ID}}"
-                    hx-swap="outerHTML"
+                    hx-target="#edit-record"
+                    hx-swap="innerHTML"
                     class="btn btn-sm btn-outline">
                 Edit
             </button>

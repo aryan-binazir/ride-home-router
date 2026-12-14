@@ -1,4 +1,35 @@
+function openImport() {
+    const panel = document.getElementById('import-panel');
+    panel.open = true;
+    panel.querySelector('summary').focus();
+    panel.scrollIntoView({block: 'start'});
+}
+
+function toggleBulkActions(button) {
+    button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+}
+
 (() => {
+    document.addEventListener('htmx:afterSwap', event => {
+        const target = event.detail.target;
+        if (target?.matches('dialog.record-dialog') && !target.open) target.showModal();
+    });
+
+    document.addEventListener('htmx:afterRequest', event => {
+        const {elt, successful, xhr} = event.detail;
+        const dialog = elt?.closest('.record-dialog');
+        if (dialog && elt.matches('form') && successful && toastType(xhr) !== 'error') dialog.close();
+    });
+
+    // Keep validation messages inside the native dialog while the rest of the page is inert.
+    for (const dialog of document.querySelectorAll('.record-dialog')) {
+        dialog.addEventListener('close', () => {
+            const messages = dialog.querySelector('#toast-container');
+            if (messages) document.body.append(messages);
+            if (dialog.id !== 'new-record') dialog.replaceChildren();
+        });
+    }
+
     const selectedIds = new Map();
     const timers = new Map();
     const originalCount = window.updateBulkSelectionCount;

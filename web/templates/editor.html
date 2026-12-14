@@ -1,1 +1,4 @@
-{{define "content"}}<div id="standalone-route-editor">{{template "route_editor" .}}</div>{{end}}
+{{define "content"}}
+{{template "page_heading" dict "Title" "Edit route" "Subtitle" "Adjust your ride plan"}}
+<div id="standalone-route-editor" class="panel">{{template "route_editor" .}}</div>
+{{end}}

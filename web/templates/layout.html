@@ -23,7 +23,7 @@
     <script src="{{asset "js/navigation.js"}}" defer></script>
     <link rel="stylesheet" href="{{asset "css/editors.css"}}">
     <script src="{{asset "js/editors.js"}}" defer></script>
-    {{if eq .ActivePage "home"}}<link rel="stylesheet" href="{{asset "css/planner.css"}}">{{end}}
+    {{if eq .ActivePage "home"}}<link rel="stylesheet" href="{{asset "css/planner.css"}}">{{else}}<link rel="stylesheet" href="{{asset "css/pages.css"}}">{{end}}
 </head>
 <body class="{{if eq .ActivePage "home"}}planner-page{{else}}standard-page{{end}}">
     {{template "icons"}}
