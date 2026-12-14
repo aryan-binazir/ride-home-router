@@ -356,7 +356,7 @@ document.getElementById('evidence').textContent=JSON.stringify({opened,retained,
     assert.deepEqual(result, {opened:true,retained:true,closed:true,errors:[]});
 });
 
-test('planner direction and time have matching edges on phones and desktops', {skip: !browser}, () => {
+test('planner direction and time align and the native time value stays centered', {skip: !browser}, () => {
     const index = fs.readFileSync(path.join(__dirname, '../../templates/index.html'), 'utf8');
     const controls = index.slice(index.indexOf('<div class="route-options">'), index.indexOf('<p class="visually-hidden" id="route-time-help"'));
     const css = ['style', 'planner'].map(name => fs.readFileSync(path.join(__dirname, '../css', name + '.css'), 'utf8')).join('\n');
@@ -365,14 +365,18 @@ const frame=document.querySelector('iframe');
 const doc=frame.contentDocument;
 doc.body.className='planner-page';
 doc.body.innerHTML=${JSON.stringify('<style>'+css+'</style>'+controls)};
-doc.querySelector('#route-time').value='20:00';
+const time=doc.querySelector('#route-time');
+time.value='20:00';
 const layouts=[320,370,390,430,540,541,820,1440,2560].map(width=>{
     frame.width=width;
-    const a=doc.querySelector('.radio-group').getBoundingClientRect(), b=doc.querySelector('#route-time').getBoundingClientRect();
-    return {width,height:a.height,aligned:a.height===b.height && (width<370 ? b.top>=a.bottom : a.top===b.top && a.right<=b.left),fits:b.right<=width};
+    const a=doc.querySelector('.radio-group').getBoundingClientRect(), b=time.getBoundingClientRect();
+    // WebKit lays out the time value as a flex item inside the input.
+    const style=frame.contentWindow.getComputedStyle(time);
+    const centered=style.display.endsWith('flex') && style.alignItems==='center';
+    return {width,centered,height:a.height,aligned:a.height===b.height && (width<370 ? b.top>=a.bottom : a.top===b.top && a.right<=b.left),fits:b.right<=width};
 });
 document.getElementById('evidence').textContent=JSON.stringify({layouts,errors});`);
     for (const layout of result.layouts) {
-        assert.ok(layout.aligned && layout.fits && layout.height >= 44, JSON.stringify(layout));
+        assert.ok(layout.centered && layout.aligned && layout.fits && layout.height >= 44, JSON.stringify(layout));
     }
 });

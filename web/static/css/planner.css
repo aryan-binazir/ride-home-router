@@ -71,7 +71,8 @@
   border: 1px solid var(--line-2);
 }
 #route-time {
-  display: block;
+  display: flex;
+  align-items: center;
   -webkit-appearance: none;
   appearance: none;
   margin: 0;
