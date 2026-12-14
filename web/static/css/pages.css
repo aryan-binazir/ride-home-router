@@ -101,10 +101,21 @@
   .standard-page td[data-col="Address"] { color: var(--ink-2); }
 }
 @media (min-width: 1101px) {
-  .panel:has(.roster-tabs) { position: relative; }
-  .standard-page .roster-toolbar { padding-block: 0; }
-  .search-row { position: absolute; top: var(--inset); left: calc(var(--inset) + 228px); max-width: calc(100% - 2 * var(--inset) - 530px); }
-  .standard-page .bulk-toolbar { padding: 0 0 var(--gap); }
+  .panel:has([data-roster-kind]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--gap);
+    padding-top: var(--inset);
+  }
+  .panel:has([data-roster-kind]) :is(.panel-header, .roster-pane:has([data-roster-kind]), [data-roster-kind], .roster-toolbar) {
+    display: contents;
+  }
+  .panel-header .roster-tabs { grid-column: 1; margin-left: var(--inset); }
+  .page-actions { grid-area: 1 / 3; margin-right: var(--inset); }
+  .search-row { grid-area: 1 / 2; }
+  .standard-page .bulk-toolbar { grid-column: 1/-1; padding: var(--gap) var(--inset) 0; }
+  .panel:has([data-roster-kind]) .table-container { grid-column: 1/-1; margin-top: var(--inset); }
 }
 
 /* Add and edit sheets */

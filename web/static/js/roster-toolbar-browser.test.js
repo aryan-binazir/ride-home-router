@@ -18,7 +18,7 @@ function fixture(kind) {
     const section = template.match(/<section\b[\s\S]*?<\/section>/)?.[0];
     assert.ok(section, `${kind} roster section exists`);
     assert.ok(section.includes(`{{template "${singular}_list" .}}`));
-    const markup = section.replace(`{{template "${singular}_list" .}}`, `<table><tbody id="${kind}-tbody">${rows}</tbody></table>`).replace(/{{.*?}}/gs, '');
+    const markup = section.replace(`{{template "${singular}_list" .}}`, `<table><tbody id="${kind}-tbody">${rows}</tbody></table>`).replace(/{{template "icon" "\w+"}}/g, '<svg width="18" height="18"></svg>').replace(/{{.*?}}/gs, '');
     return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${['style','pages'].map(name => fs.readFileSync(path.join(root, 'web/static/css', name + '.css'), 'utf8')).join('\n')}</style></head>
 <body class="standard-page"><div class="app-shell"><main class="app-main"><div class="main">${markup}</div></main></div>
 <script>window.browserErrors=[];window.addEventListener('error',e=>browserErrors.push(e.message));</script>
@@ -40,7 +40,11 @@ window.addEventListener('load', () => {
    return {...rect(button),text:button.textContent.trim(),textRects,clientWidth:button.clientWidth,scrollWidth:button.scrollWidth};
   }),pageWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth});
  const selected=()=>[...document.querySelectorAll('input[data-bulk-row]:checked')].map(input=>input.value);
- const out={collapsed,viewport:innerWidth,initial:count.textContent.trim(),initialLayout:measure()};
+ const hitTargets=[...document.querySelectorAll('.page-actions button')].every(button=>{
+   const r=rect(button);
+   return [r.x+4,r.x+r.width/2,r.right-4].every(x=>button.contains(document.elementFromPoint(x,r.y+r.height/2)));
+ });
+ const out={hitTargets,collapsed,viewport:innerWidth,initial:count.textContent.trim(),initialLayout:measure()};
  buttons[0].click();out.selectedCount=count.textContent.trim();out.selected=selected();out.selectedLayout=measure();
  buttons[1].click();out.clearedCount=count.textContent.trim();out.cleared=selected();out.clearedLayout=measure();
  out.errors=browserErrors;window.evidence=out;
@@ -49,7 +53,7 @@ window.addEventListener('load', () => {
 }
 
 for (const kind of ['drivers', 'participants']) {
-    for (const width of [320, 390, 460, 820, 1280]) {
+    for (const width of [320, 390, 460, 820, 1101, 1280, 2560]) {
         test(`${kind} roster toolbar at ${width}px fits and selects only visible rows`, { skip: !browser }, () => {
             const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rhr-roster-toolbar-'));
             try {
@@ -62,6 +66,7 @@ for (const kind of ['drivers', 'participants']) {
                 assert.ok(result, 'browser produced measurement evidence');
                 assert.deepEqual(result.errors, [], 'real scripts run without browser errors');
                 assert.equal(result.viewport, width);
+                assert.ok(result.hitTargets, 'import and add buttons can be hit at both edges and the center');
                 assert.ok(result.collapsed, 'label actions stay out of the way until requested');
                 assert.equal(result.initial, '0 selected');
                 assert.equal(result.selectedCount, '2 selected');
