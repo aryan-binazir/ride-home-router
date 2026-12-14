@@ -38,6 +38,35 @@ func TestLoginRequiresExactHostAndOrigin(t *testing.T) {
 	}
 }
 
+func TestLocalTokenRefresh(t *testing.T) {
+	p, err := newProvider("http://127.0.0.1:19876")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.sessions["local"] = "member"
+	raw, err := p.token("member", "local", time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value  string
+		status int
+	}{
+		{raw, http.StatusOK},
+		{"malformed", http.StatusUnauthorized},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, p.origin+"/__dev/token", nil)
+		r.Header.Set("Origin", p.origin)
+		r.Header.Set("X-Dev-Capability", p.capability)
+		r.Header.Set("Cookie", "__session="+tc.value)
+		w := httptest.NewRecorder()
+		p.browser(w, r)
+		if w.Code != tc.status {
+			t.Fatalf("refresh status %d, want %d", w.Code, tc.status)
+		}
+	}
+}
+
 func TestRealGateRejectsInvalidCredentialsAndEnforcesApprovals(t *testing.T) {
 	p, err := newProvider("http://127.0.0.1:19876")
 	if err != nil {

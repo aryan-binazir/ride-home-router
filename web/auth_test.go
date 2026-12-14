@@ -13,7 +13,7 @@ func TestAuthHeadUsesEscapedPublicConfigAndMatchingCORS(t *testing.T) {
 	page := template.Must(template.New("head").Parse(web.AuthHeadTemplate + `{{template "auth-head" .}}`))
 	for _, config := range []web.AuthConfig{
 		{},
-		{PublishableKey: "pk_test_fixture", ScriptURL: "https://fixture.clerk.accounts.dev/npm/@clerk/clerk-js@5/dist/clerk.browser.js"},
+		{PublishableKey: "pk_test_fixture", ScriptURL: "https://fixture.clerk.accounts.dev/npm/@clerk/clerk-js@6/dist/clerk.browser.js"},
 		{PublishableKey: `pk_test_"><script>alert(1)</script>`, ScriptURL: "/__dev/clerk.js"},
 	} {
 		var output bytes.Buffer

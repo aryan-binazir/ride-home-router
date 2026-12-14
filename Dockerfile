@@ -14,7 +14,7 @@ RUN case "${TARGETARCH}" in amd64|arm64) ;; *) echo "unsupported TARGETARCH: ${T
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w" -o /out/ride-home-router ./cmd/server
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate
 
-FROM alpine:3.22
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates \
 	&& adduser -D -H -u 10001 router
 COPY --from=build /out/ride-home-router /usr/local/bin/ride-home-router
