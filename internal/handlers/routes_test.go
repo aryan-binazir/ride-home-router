@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aryan-binazir/ride-home-router/internal/database"
 	"github.com/aryan-binazir/ride-home-router/internal/distance"
@@ -203,6 +204,9 @@ func TestHandleCalculateRoutes_JSONPickupPropagatesTypedMode(t *testing.T) {
 	}
 	if session.Mode != models.RouteModePickup {
 		t.Fatalf("expected session mode %q, got %q", models.RouteModePickup, session.Mode)
+	}
+	if times, err := store.RouteCalculations().List(t.Context(), time.Now().UTC().Add(time.Hour), 2); err != nil || len(times) != 1 {
+		t.Fatalf("recorded calculations = %v, want 1, err=%v", times, err)
 	}
 }
 
@@ -465,6 +469,9 @@ func TestHandleCalculateRoutesWithOrgVehicles_SuccessRendersHTMLAndCreatesSessio
 				t.Fatalf("session organization vehicle ID = %d, want %d", got, van.ID)
 			}
 		})
+	}
+	if times, err := store.RouteCalculations().List(t.Context(), time.Now().UTC().Add(time.Hour), 2); err != nil || len(times) != 2 {
+		t.Fatalf("recorded calculations = %v, want 2, err=%v", times, err)
 	}
 }
 
@@ -1292,5 +1299,8 @@ func TestHandleCalculateRoutesWithOrgVehicles_ShortageRendersHTMLWithoutWarningT
 				}
 			}
 		})
+	}
+	if times, err := store.RouteCalculations().List(t.Context(), time.Now().UTC().Add(time.Hour), 2); err != nil || len(times) != 0 {
+		t.Fatalf("recorded calculations = %v, want 0, err=%v", times, err)
 	}
 }

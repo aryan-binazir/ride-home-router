@@ -5,6 +5,9 @@
     <div class="settings-nav" role="group" aria-label="Settings sections">
         <button type="button" class="btn" aria-controls="preferences" aria-pressed="true">{{template "icon" "Settings"}} Preferences</button>
         <button type="button" class="btn" aria-controls="access" aria-pressed="false">{{template "icon" "UsersRound"}} Access</button>
+        <button type="button" class="btn" aria-controls="activity" aria-pressed="false"
+                hx-get="/api/v1/settings/route-activity" hx-target="#activity-days"
+                hx-indicator="#activity-loading">{{template "icon" "History"}} Activity</button>
     </div>
     {{end}}
     <div id="preferences">
@@ -67,6 +70,12 @@
         <div id="access-slot"></div>
         <div id="admins-slot"></div>
     </div>
+    <section id="activity" class="card" hidden>
+        <h2>{{template "icon" "History"}} Route calculations</h2>
+        <p>Successful calculations, including unsaved plans. All times are Eastern.</p>
+        <span class="loading htmx-indicator" id="activity-loading" role="status" aria-label="Loading activity"></span>
+        <div id="activity-days" aria-live="polite"></div>
+    </section>
     {{end}}
 </div>
 {{end}}

@@ -1,0 +1,23 @@
+{{define "route_activity"}}
+{{range $i, $_ := .Days}}
+    {{$date := index .Times 0}}
+    <details class="calculation-day" data-tone="{{tone .Date}}" {{if lt $i 2}}open{{end}}>
+        <summary>
+            <span class="date-stamp" aria-hidden="true">{{$date.Format "Jan"}}<strong>{{$date.Day}}</strong></span>
+            <span class="calculation-date"><strong>{{.Label}}</strong>{{$date.Format "January 2, 2006"}}</span>
+            <span class="calculation-count">{{len .Times}} {{pluralize (len .Times) "calculation"}}</span>
+            {{template "icon" "ChevronDown"}}
+        </summary>
+        <div class="calculation-times">
+            {{range .Times}}
+            <time datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}" title="{{.Format "3:04:05 PM MST"}}">{{template "icon" "Clock3"}}{{.Format "3:04 PM"}}</time>
+            {{end}}
+        </div>
+    </details>
+{{else}}
+    <p class="text-muted">No route calculations yet.</p>
+{{end}}
+{{if .Next}}
+    <button type="button" class="btn btn-outline" hx-get="/api/v1/settings/route-activity?before={{.Next}}" hx-swap="outerHTML">Show older days</button>
+{{end}}
+{{end}}

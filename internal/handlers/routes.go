@@ -324,6 +324,12 @@ func (h *Handler) runRouteIntake(w http.ResponseWriter, r *http.Request, req Cal
 
 	result := outcome.Result
 	session := outcome.Session
+	// Activity is best effort. A failed write must not discard a usable plan.
+	recordCtx, stop := context.WithTimeout(r.Context(), time.Second)
+	if err := h.DB.RouteCalculations().Record(recordCtx); err != nil {
+		slog.Warn("Failed to record route calculation", "error", err)
+	}
+	stop()
 	slog.Info("Routes calculated",
 		"component", "http",
 		"method", "POST",
