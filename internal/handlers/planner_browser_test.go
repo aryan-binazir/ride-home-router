@@ -45,11 +45,16 @@ func TestPlannerBrowserContainment(t *testing.T) {
 		return string(b)
 	}
 	var routePage bytes.Buffer
-	if err := renderer.Render(&routePage, "route_results", RouteResultsView{
-		Routes:           []models.CalculatedRoute{{Driver: &view.Drivers[0], EffectiveCapacity: 4, Stops: []models.RouteStop{{Participant: &view.Participants[0]}}}},
-		Timings:          []RouteTiming{{Status: "missing_key", Message: "Timings need the Google Maps key. Ask an administrator."}},
+	results := RouteResultsView{
 		ActivityLocation: &view.ActivityLocations[0], RouteTime: "18:30", SessionID: "test", Mode: "dropoff",
-	}); err != nil {
+	}
+	for i := range 4 {
+		results.Routes = append(results.Routes, models.CalculatedRoute{
+			Driver: &view.Drivers[i], EffectiveCapacity: 4, Stops: []models.RouteStop{{Participant: &view.Participants[i]}},
+		})
+		results.Timings = append(results.Timings, RouteTiming{Status: "missing_key", Message: "Timings need the Google Maps key. Ask an administrator."})
+	}
+	if err := renderer.Render(&routePage, "route_results", results); err != nil {
 		t.Fatal(err)
 	}
 	routeJSON, err := json.Marshal(routePage.String())
@@ -65,7 +70,7 @@ func TestPlannerBrowserContainment(t *testing.T) {
 	}
 	html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/htmx.min.js")+`"></script>`, "<script>"+read("js/htmx.min.js")+"</script>")
 	html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/auth.js")+`" defer></script>`, "")
-	for _, size := range [][2]int{{821, 850}, {844, 390}, {1000, 850}, {1440, 1100}, {2000, 1500}, {390, 844}, {320, 568}, {820, 1024}, {3840, 2160}} {
+	for _, size := range [][2]int{{821, 850}, {844, 390}, {1000, 850}, {1440, 1100}, {1780, 940}, {2000, 1500}, {390, 844}, {320, 568}, {820, 1024}, {3840, 2160}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			dir, err := os.MkdirTemp("/tmp", "rhr-layout-")
 			if err != nil {
@@ -121,6 +126,15 @@ window.addEventListener('load',()=>{
  target.innerHTML=ROUTE_HTML;
  target.querySelector('.results-body').insertAdjacentHTML('afterbegin','<div style="height:20000px">Long route list</div>');
  fits('html,.ride-board,.route-card,.car-heading,.route-footer,.stop-item,.ride-toolbar');
+ const cards=[...target.querySelectorAll('.route-card')];
+ if(innerWidth>=1700)check(cards.every(card=>card.offsetTop===cards[0].offsetTop),'four routes no longer fit in a row');
+ if(innerWidth>=790) {
+  const actions=cards[0].querySelectorAll('.route-footer button');
+  check(actions[0].offsetTop===actions[2].offsetTop,'preview wrapped');
+ } else {
+  cards[1].querySelector('.car-toggle').click();
+  check(!cards[0].querySelector('.car-body').offsetHeight && cards[1].querySelector('.car-body').offsetHeight,'mobile accordion did not switch drivers');
+ }
  check(!document.getElementById('event-form').getClientRects().length,'form still visible after calculation');
  const date=target.querySelector('[name="event_date"]'), notes=target.querySelector('[name="notes"]'), save=target.querySelector('button[type="submit"]');
  document.body.dispatchEvent(new CustomEvent('htmx:afterSwap',{detail:{target,xhr}}));

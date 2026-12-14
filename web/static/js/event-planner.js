@@ -1072,17 +1072,6 @@
             return container;
         }
 
-        // Lift toasts above whichever sticky planner bar is pinned to the bottom of the viewport.
-        function pinnedBarOffset(container) {
-            const area = container.getBoundingClientRect?.();
-            const bars = document.querySelectorAll?.('.planner-page .handoff-actions') || [];
-            const tops = Array.from(bars, bar => bar.getBoundingClientRect?.())
-                .filter(rect => rect?.height && rect.top < window.innerHeight && rect.bottom >= window.innerHeight - 2)
-                .filter(rect => !area?.width || (rect.right > area.left && rect.left < area.right))
-                .map(rect => window.innerHeight - rect.top);
-            return tops.length ? `${Math.round(Math.max(...tops) + 12)}px` : '';
-        }
-
         function showToast(message, type = 'error', duration = 5000) {
             const container = getToastContainer();
 
@@ -1109,7 +1098,8 @@
 
             closeButton.addEventListener('click', () => dismissToast(toast));
 
-            if (container.style) container.style.bottom = pinnedBarOffset(container);
+            // Repeated copies should replace the success notice, not stack over the routes.
+            if (type === 'success' && workspace) container.querySelector('.toast-success')?.remove();
             container.appendChild(toast);
 
             if (duration > 0) {
@@ -1135,10 +1125,6 @@
             if (['calculate-btn', 'recalc-form'].includes(event.detail?.elt?.id)) {
                 document.querySelectorAll('#toast-container .toast').forEach(dismissToast);
             }
-        });
-        document.body.addEventListener('htmx:afterSettle', () => {
-            const container = document.getElementById('toast-container');
-            if (container?.children.length && container.style) container.style.bottom = pinnedBarOffset(container);
         });
         for (const name of ['htmx:sendError', 'htmx:timeout', 'htmx:responseError']) {
             document.body.addEventListener(name, event => {
