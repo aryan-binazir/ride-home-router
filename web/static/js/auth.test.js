@@ -10,7 +10,7 @@ async function run({signedIn = false, status = 200, pathname = '/sign-in', confi
     const clerk = {
         session: signedIn ? {getToken: async () => { state.refreshes = (state.refreshes || 0) + 1; return refreshToken; }} : null,
         user: signedIn ? {id: 'user_test', primaryEmailAddress: {emailAddress: 'ar@example.com'}} : null,
-        load: async () => { if (clerkFails) throw new Error('offline'); state.loaded = true; },
+        load: async options => { if (clerkFails) throw new Error('offline'); state.loaded = true; state.loadOptions = options; },
         mountSignIn: (_, options) => { state.options = options; },
         signOut: options => { state.signOut = options; },
     };
@@ -23,7 +23,15 @@ async function run({signedIn = false, status = 200, pathname = '/sign-in', confi
             getElementById: id => id === 'auth-heading' ? state.heading : id === 'auth-email' ? state.email : id === 'auth-retry' ? state.retry : id === 'auth-status' ? state.message : {},
             body: {prepend: node => { state.recovery = node; }},
             createElement: () => ({dataset: {}, setAttribute: () => {}, appendChild: node => { state.recoveryLink = node; }}),
-            head: {appendChild: script => { state.script = script; if (scriptFails) script.onerror(); else script.onload(); }},
+            head: {appendChild: script => {
+                if (script.dataset.clerkPublishableKey) state.script = script;
+                else {
+                    state.ui = script;
+                    state.window.__internal_ClerkUICtor = class ClerkUI {};
+                }
+                if (scriptFails === true || (scriptFails === 'ui' && state.ui === script)) script.onerror();
+                else script.onload();
+            }},
             querySelector: () => inlineConfig ? {dataset: {publishableKey: 'pk_test_fixture', scriptUrl: 'https://fixture.clerk.accounts.dev/clerk.js'}} : null,
             querySelectorAll: () => [state.button],
         },
@@ -44,10 +52,16 @@ test('sign-in allows Google account creation and returns new accounts to the pro
     assert.equal(state.options.transferable, true);
     assert.equal(state.options.routing, 'hash');
     assert.equal(state.options.signUpForceRedirectUrl, '/');
+    assert.equal(state.options.appearance.options.showOptionalFields, true);
+    assert.equal(state.ui.src, 'https://fixture.clerk.accounts.dev/npm/@clerk/ui@1/dist/ui.browser.js');
+    assert.equal(state.loadOptions.ui.ClerkUI, state.window.__internal_ClerkUICtor);
     assert.equal(state.script.dataset.clerkPublishableKey, 'pk_test_fixture');
     const inline = await run({inlineConfig: true});
     assert.equal(inline.script.dataset.clerkPublishableKey, 'pk_test_fixture');
     assert.deepEqual(inline.requests, []);
+    const unavailable = await run({scriptFails: 'ui'});
+    assert.equal(unavailable.retry.hidden, false);
+    assert.equal(unavailable.options, undefined);
 });
 test('only successful backend admission redirects a signed-in user to protected data', async () => {
     assert.equal((await run({signedIn: true})).redirect, '/');
@@ -62,6 +76,7 @@ test('only successful backend admission redirects a signed-in user to protected 
 test('protected pages load Clerk for refresh and expose sign-out', async () => {
     const state = await run({signedIn: true, pathname: '/participants'});
     assert.equal(state.loaded, true);
+    assert.equal(state.ui, undefined);
     assert.equal(state.options, undefined);
     assert.deepEqual(state.requests, ['/auth/config']);
     state.click();

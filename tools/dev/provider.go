@@ -126,7 +126,7 @@ func (p *provider) browser(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		signed, err := jose.ParseSigned(cookie.Value, []jose.SignatureAlgorithm{jose.RS256})
+		signed, err := jose.ParseSignedCompact(cookie.Value, []jose.SignatureAlgorithm{jose.RS256})
 		if err != nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return

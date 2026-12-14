@@ -220,7 +220,7 @@ func (p *provider) localAuthResponse(response *http.Response) error {
 	if err != nil {
 		return err
 	}
-	body = []byte(strings.ReplaceAll(string(body), "https://"+p.hostname+"/npm/@clerk/clerk-js@5/dist/clerk.browser.js", "/__dev/clerk.js"))
+	body = []byte(strings.ReplaceAll(string(body), "https://"+p.hostname+"/npm/@clerk/clerk-js@6/dist/clerk.browser.js", "/__dev/clerk.js"))
 	body = []byte(strings.ReplaceAll(string(body), "https://"+p.hostname, p.origin))
 	response.Body = io.NopCloser(strings.NewReader(string(body)))
 	response.ContentLength = int64(len(body))

@@ -72,21 +72,26 @@
             if (!response.ok) throw new Error('Authentication unavailable');
             config = await response.json();
         }
-        await new Promise((resolve, reject) => {
+        const loadScript = (url, key) => new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = config.scriptURL;
+            script.src = url;
             script.crossOrigin = 'anonymous';
-            script.dataset.clerkPublishableKey = config.publishableKey;
+            if (key) script.dataset.clerkPublishableKey = key;
             script.onload = resolve;
             script.onerror = reject;
             document.head.appendChild(script);
         });
-        await window.Clerk.load();
+        const signIn = location.pathname === '/sign-in';
+        await Promise.all([
+            loadScript(config.scriptURL, config.publishableKey),
+            signIn && loadScript(new URL('/npm/@clerk/ui@1/dist/ui.browser.js', config.scriptURL).href),
+        ]);
+        await window.Clerk.load(signIn ? {ui: {ClerkUI: window.__internal_ClerkUICtor}} : undefined);
         document.querySelectorAll('[data-sign-out]').forEach(button => {
             button.hidden = !window.Clerk.user;
             button.addEventListener('click', () => window.Clerk.signOut({redirectUrl: '/sign-in'}));
         });
-        if (location.pathname !== '/sign-in') return;
+        if (!signIn) return;
         if (new URL(location.href).searchParams.get('denied') === '1') showDenied();
         if (window.Clerk.user) {
             const check = await fetch('/api/v1/settings', {cache: 'no-store'});
@@ -98,13 +103,14 @@
         }
         window.Clerk.mountSignIn(document.getElementById('clerk-sign-in'), {
             appearance: {
+                options: {showOptionalFields: true},
                 variables: {
                     colorPrimary: 'var(--accent)',
-                    colorText: 'var(--ink)',
-                    colorTextSecondary: 'var(--ink-2)',
+                    colorForeground: 'var(--ink)',
+                    colorMutedForeground: 'var(--ink-2)',
                     colorBackground: 'var(--pane)',
-                    colorInputBackground: 'var(--field)',
-                    colorInputText: 'var(--ink)',
+                    colorInput: 'var(--field)',
+                    colorInputForeground: 'var(--ink)',
                     colorNeutral: 'var(--ink)',
                     colorDanger: 'var(--danger)',
                     fontFamily: 'inherit',

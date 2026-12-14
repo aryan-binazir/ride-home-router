@@ -13,7 +13,7 @@ import (
 )
 
 func (a *Access) BrowserConfig() web.AuthConfig {
-	return web.AuthConfig{PublishableKey: a.publishableKey, ScriptURL: a.issuer + "/npm/@clerk/clerk-js@5/dist/clerk.browser.js"}
+	return web.AuthConfig{PublishableKey: a.publishableKey, ScriptURL: a.issuer + "/npm/@clerk/clerk-js@6/dist/clerk.browser.js"}
 }
 
 var signInPage = template.Must(template.New("sign-in").Funcs(template.FuncMap{"asset": web.AssetURL}).Parse(web.AuthHeadTemplate + `<!doctype html>

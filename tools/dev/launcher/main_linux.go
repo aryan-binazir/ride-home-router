@@ -368,7 +368,7 @@ func (l launcher) start(ctx context.Context, state *environment) error {
 		return err
 	}
 	if !found {
-		_, err = container(ctx, state, "run", "-d", "--name", state.Container, "--label", "rhr.dev.owner="+state.Owner, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+state.Password, "-e", "POSTGRES_DB=ride_home_router", "docker.io/library/postgres:18")
+		_, err = container(ctx, state, "run", "-d", "--name", state.Container, "--label", "rhr.dev.owner="+state.Owner, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+state.Password, "-e", "POSTGRES_DB=ride_home_router", "docker.io/library/postgres:19")
 	} else if !info.State.Running {
 		_, err = container(ctx, state, "start", state.Container)
 	}

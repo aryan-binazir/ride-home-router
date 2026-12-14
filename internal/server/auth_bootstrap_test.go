@@ -23,7 +23,7 @@ func TestAuthBootstrapSharesOnlyPublicConfigAndPreservesHeaders(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &fields); err != nil {
 		t.Fatal(err)
 	}
-	if len(fields) != 2 || fields["publishableKey"] != fixture.Config().PublishableKey || !strings.HasSuffix(fields["scriptURL"], "/npm/@clerk/clerk-js@5/dist/clerk.browser.js") {
+	if len(fields) != 2 || fields["publishableKey"] != fixture.Config().PublishableKey || !strings.HasSuffix(fields["scriptURL"], "/npm/@clerk/clerk-js@6/dist/clerk.browser.js") {
 		t.Fatal("public config contract changed")
 	}
 	admin := fixture.Admin()
