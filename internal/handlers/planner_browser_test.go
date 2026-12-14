@@ -139,7 +139,10 @@ window.addEventListener('load',()=>{
   document.querySelector('h1').click();
   check(!nav.querySelector('details').open,'desktop roster stayed open');
  }else{
-  check(nav.getBoundingClientRect().bottom===innerHeight,'tabs not at bottom');
+  const bar=nav.getBoundingClientRect();
+  check(bar.bottom===innerHeight-16,'tabs must float above the bottom');
+  check(bar.left>0 && Math.abs(bar.left-(document.documentElement.clientWidth-bar.right))<1,'tabs need equal side gaps');
+  check(parseFloat(getComputedStyle(document.querySelector('.app-shell')).paddingBottom)>=innerHeight-bar.top,'page does not reserve space for tabs');
   const tabs=[...nav.children].filter(el=>el.offsetWidth);
   check(tabs.length===4 && tabs.every(el=>el.offsetWidth>=44 && el.offsetHeight>=44),'expected four tappable tabs');
   check(document.querySelector('.ride-hero').offsetHeight<=96,'planner header too tall');
