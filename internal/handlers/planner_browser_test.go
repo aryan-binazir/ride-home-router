@@ -117,6 +117,14 @@ window.addEventListener('load',()=>{
    check(element.scrollWidth<=element.clientWidth+1,element.className+' overflows '+element.clientWidth);
   }
  };
+ const checkNavigation=section=>{
+  const hero=section.querySelector('.ride-hero');
+  const toggle=hero.querySelector('.nav-toggle').getBoundingClientRect();
+  const bar=document.querySelector('.appbar').getBoundingClientRect();
+  check(wide ? bar.height>0 && !toggle.width : !bar.height && toggle.width>=44 && toggle.height>=44,'unexpected navigation layout');
+  if(!wide)check(toggle.left>=hero.querySelector('h1').getBoundingClientRect().right && toggle.right<=innerWidth,'menu overlaps title or viewport');
+ };
+ checkNavigation(document.getElementById('event-form'));
  fits('html,.appbar,.ride-panel,.ride-ticket,.route-options,.choose-people');
  if(wide)check(document.documentElement.scrollHeight===innerHeight,'planner extends below viewport');
  check(document.querySelector('.ride-ticket [data-picker-summary=participants]').textContent==='1','ticket missed the rider');
@@ -124,6 +132,7 @@ window.addEventListener('load',()=>{
  const target=document.querySelector('#results-section'), xhr={};
  document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest",{detail:{xhr,elt:document.getElementById("calculate-btn")}}));
  target.innerHTML=ROUTE_HTML;
+ checkNavigation(target);
  target.querySelector('.results-body').insertAdjacentHTML('afterbegin','<div style="height:20000px">Long route list</div>');
  fits('html,.ride-board,.route-card,.car-heading,.route-footer,.stop-item,.ride-toolbar');
  const cards=[...target.querySelectorAll('.route-card')];

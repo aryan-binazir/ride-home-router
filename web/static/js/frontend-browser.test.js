@@ -199,19 +199,24 @@ document.getElementById('evidence').textContent=JSON.stringify({writes,checked:d
 
 test('shared drawer traps keyboard focus and closes without moving page content', {skip: !browser}, () => {
     const css = fs.readFileSync(path.join(__dirname, '../css/style.css'), 'utf8');
-    const result = run(`<style>${css}</style><header class="appbar"><button class="nav-toggle" aria-expanded="false">Menu</button><div class="nav-backdrop" hidden></div><nav class="nav" id="primary-navigation"><button class="nav-close">Close</button><a href="/participants">Participants</a><button data-sign-out>Sign out</button></nav></header><main><h1>Drivers</h1></main>`, ['navigation.js'], `
+    const result = run(`<style>${css}</style><header class="appbar"><a class="brand-link">Ride Home Router</a><div class="nav-backdrop" hidden></div><nav class="nav" id="primary-navigation"><button class="nav-close">Close</button><a href="/participants">Participants</a><button data-sign-out>Sign out</button></nav></header><main class="app-main"><header class="ride-hero"><button class="nav-toggle" aria-expanded="false">Menu</button><h1>Drivers</h1></header></main>`, ['navigation.js'], `
 const toggle=document.querySelector('.nav-toggle'),nav=document.querySelector('.nav'),close=document.querySelector('.nav-close'),backdrop=document.querySelector('.nav-backdrop');
 const top=document.querySelector('h1').getBoundingClientRect().top;
 toggle.click();
 await new Promise(requestAnimationFrame);
-const opened=nav.classList.contains('is-open')&&!backdrop.hidden&&document.activeElement===close;
+const main=document.querySelector('main');
+const opened=nav.classList.contains('is-open')&&!backdrop.hidden&&document.activeElement===close&&main.inert&&toggle.ariaExpanded==='true';
 close.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));
 const trapped=document.activeElement===document.querySelector('[data-sign-out]');
 document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-const escaped=backdrop.hidden&&document.activeElement===toggle;
-toggle.click();backdrop.click();
-document.getElementById('evidence').textContent=JSON.stringify({opened,trapped,escaped,closed:backdrop.hidden&&!nav.classList.contains('is-open'),shift:document.querySelector('h1').getBoundingClientRect().top-top,errors});`, true);
-    assert.deepEqual(result, {opened:true, trapped:true, escaped:true, closed:true, shift:0, errors:[]});
+const escaped=backdrop.hidden&&document.activeElement===toggle&&!main.inert&&toggle.ariaExpanded==='false';
+const replacement=toggle.cloneNode(true);
+toggle.replaceWith(replacement);
+replacement.click();
+const reopened=nav.classList.contains('is-open')&&replacement.ariaExpanded==='true';
+backdrop.click();
+document.getElementById('evidence').textContent=JSON.stringify({opened,trapped,escaped,reopened,closed:backdrop.hidden&&!nav.classList.contains('is-open')&&document.activeElement===replacement,shift:document.querySelector('h1').getBoundingClientRect().top-top,errors});`, true);
+    assert.deepEqual(result, {opened:true, trapped:true, escaped:true, reopened:true, closed:true, shift:0, errors:[]});
 });
 
 test('late authentication failure does not shift shared page content', {skip: !browser}, () => {
