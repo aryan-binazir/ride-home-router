@@ -11,61 +11,57 @@
      data-route-mode="{{.Mode}}"
      data-use-miles="{{.UseMiles}}"
      data-out-of-balance="{{.IsOutOfBalance}}">
-    <div class="results-header routes-header">
-        <div>
-            {{block "route_title" .}}<h2 class="routes-title" id="route-title-{{.SessionID}}">{{len .Routes}} {{pluralize (len .Routes) "route"}} · {{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}}</h2>{{end}}
-            <p class="routes-subtitle">Tweak routes, copy them for drivers and parents, then save the event.</p>
-        </div>
-        {{block "route_actions" .}}
-        <div class="routes-actions" id="route-actions-{{.SessionID}}">
-            {{if .IsEditing}}
-            <button type="button" class="btn btn-sm btn-warning" data-session-action="edit" onclick="resetRoutes()">Reset changes</button>
-            {{end}}
-            {{if .ReviewerFeedback}}
-            <button type="button" class="btn btn-sm btn-secondary" data-session-action="feedback" hx-get="/api/v1/routes/feedback?session_id={{.SessionID}}" hx-target="#route-editor" {{if not .IsEditing}}disabled title="Change a route first, then explain the change"{{end}}>Give feedback</button>
-            {{end}}
-            <button type="button" class="btn btn-sm btn-secondary" data-session-action="copy" onclick="copyAllRoutes()" id="copy-all-btn" {{if .IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>Copy all routes</button>
-            <button type="button" class="btn btn-sm btn-secondary" data-session-action="save" onclick="document.getElementById('save-event-panel').scrollIntoView({behavior: 'smooth', block: 'nearest'});document.getElementById('save-event-date')?.focus({preventScroll: true})" {{if .IsOutOfBalance}}disabled title="Redistribute passengers before saving"{{end}}>Save event</button>
-        </div>
-        {{end}}
-    </div>
-
     <div class="results-scroll scroll">
-        <div class="results-body">
+        <header class="ride-hero">
+            <div class="ride-width">
+                <button class="ride-back" type="button" onclick="editPlan()">{{template "icon" "ArrowLeft"}} Edit plan</button>
+                {{block "route_title" .}}<h1 tabindex="-1" id="route-title-{{.SessionID}}">{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}} routes</h1>{{end}}
+                <p><span>{{template "icon" "MapPin"}} {{.ActivityLocation.Name}}</span>
+                   <span>{{template "icon" "Clock3"}} {{if eq .Mode "pickup"}}Arrive by{{else}}Depart at{{end}} <time>{{.RouteTime}}</time></span></p>
+            </div>
+        </header>
+        <div class="results-body ride-width">
             <div class="alert alert-warning mb-3 planner-plan-state-banner" role="status" hidden></div>
             {{if .IsOutOfBalance}}
             <div class="notice notice-danger mb-3" role="alert">
-                <strong>Vehicles are over capacity; redistribute passengers before copying or saving.</strong>
+                <strong>Move riders out of overfilled vehicles before copying or saving.</strong>
             </div>
             {{end}}
 
-            {{block "route_summary" .}}
-            <div class="route-summary" id="route-summary-{{.SessionID}}">
-                <h3 class="visually-hidden">Summary</h3>
-                <div class="summary-grid">
-                    <div class="summary-item"><div class="label">{{pluralize .Summary.TotalParticipants "Participant"}}</div><div class="value">{{.Summary.TotalParticipants}}</div></div>
-                    <div class="summary-item"><div class="label">{{pluralize .Summary.TotalDriversUsed "Driver"}}</div><div class="value">{{.Summary.TotalDriversUsed}}</div></div>
-                    <div class="summary-item">
-                        <div class="label">Total distance</div>
-                        <div class="value" data-summary="total-distance">{{if .IsOutOfBalance}}<span class="text-danger">Unavailable</span>{{else if .ShowAggregates}}{{formatDistance .Summary.TotalDistanceMeters .UseMiles}}{{else}}<span class="text-muted" title="Shown once every car has timings">—</span>{{end}}</div>
-                    </div>
-                    {{if gt .Summary.OrgVehiclesUsed 0}}
-                    <div class="summary-item"><div class="label">Vans</div><div class="value">{{.Summary.OrgVehiclesUsed}} used</div></div>
+            <div class="ride-toolbar">
+                {{block "route_summary" .}}
+                <div class="ride-stats" id="route-summary-{{.SessionID}}">
+                    <span>{{template "icon" "UsersRound"}}<b>{{.Summary.TotalParticipants}}</b> <span class="label">{{pluralize .Summary.TotalParticipants "Rider"}}</span></span>
+                    <span>{{template "icon" "CarFront"}}<b>{{.Summary.TotalDriversUsed}}</b> <span class="label">{{pluralize .Summary.TotalDriversUsed "Driver"}}</span></span>
+                    <span>{{template "icon" "Route"}}<b data-summary="total-distance">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDistance .Summary.TotalDistanceMeters .UseMiles}}{{else}}—{{end}}</b> total</span>
+                    <span>{{template "icon" "Timer"}}<b data-summary="max-detour">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDuration .Summary.MaxDetourSecs}}{{else}}—{{end}}</b> max detour</span>
+                    <details class="ride-extra">
+                        <summary>More</summary>
+                        <div>Average detour <b data-summary="average-detour">{{if and .ShowAggregates (not .IsOutOfBalance)}}{{formatDuration .Summary.AverageDetourSecs}}{{else}}—{{end}}</b>
+                        {{if .Summary.OrgVehiclesUsed}} · {{.Summary.OrgVehiclesUsed}} {{pluralize .Summary.OrgVehiclesUsed "van"}}{{end}}
+                        {{if not .ShowAggregates}}<br>Totals require timings for every occupied car.{{end}}</div>
+                    </details>
+                </div>
+                {{end}}
+                {{block "route_actions" .}}
+                <div class="routes-actions" id="route-actions-{{.SessionID}}">
+                    <div class="edit-actions">
+                    {{if .IsEditing}}
+                    <button type="button" class="btn btn-outline" data-session-action="edit" id="undo-route" onclick="undoRoute()" hidden>Undo</button>
+                    <button type="button" class="btn btn-sm btn-warning" data-session-action="edit" onclick="resetRoutes()">Reset changes</button>
                     {{end}}
-                    <div class="summary-item">
-                        <div class="label">Longest detour</div>
-                        <div class="value" data-summary="max-detour">{{if .IsOutOfBalance}}<span class="text-danger">Unavailable</span>{{else if .ShowAggregates}}{{formatDuration .Summary.MaxDetourSecs}}{{else}}<span class="text-muted" title="Shown once every car has timings">—</span>{{end}}</div>
+                    {{if .ReviewerFeedback}}
+                    <button type="button" class="btn btn-sm btn-secondary" data-session-action="feedback" hx-get="/api/v1/routes/feedback?session_id={{.SessionID}}" hx-target="#route-editor" {{if not .IsEditing}}disabled title="Change a route first, then explain the change"{{end}}>Give feedback</button>
+                    {{end}}
                     </div>
-                    <div class="summary-item">
-                        <div class="label">Average detour</div>
-                        <div class="value" data-summary="average-detour">{{if .IsOutOfBalance}}<span class="text-danger">Unavailable</span>{{else if .ShowAggregates}}{{formatDuration .Summary.AverageDetourSecs}}{{else}}<span class="text-muted" title="Shown once every car has timings">—</span>{{end}}</div>
+                    <div class="handoff-actions">
+                    <button type="button" class="btn btn-secondary" data-session-action="copy" onclick="copyAllRoutes()" id="copy-all-btn" {{if .IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>{{template "icon" "Copy"}} Copy all routes</button>
+                    <button type="button" class="btn btn-primary" data-session-action="save" onclick="document.getElementById('save-event-panel').showModal()" {{if .IsOutOfBalance}}disabled title="Redistribute passengers before saving"{{end}}>{{template "icon" "Bookmark"}} Save event</button>
                     </div>
                 </div>
-                {{if .Attribution}}<p class="text-muted route-attribution-note">Current estimates for this itinerary</p>{{end}}
+                {{end}}
             </div>
-
-            {{end}}
-
+            <div class="ride-board">
             {{block "route_cards" .}}
             {{$useMiles := .UseMiles}}
             {{$activityLocation := .ActivityLocation}}
@@ -88,88 +84,99 @@
                      data-itinerary="{{$.SessionID}}:{{.Driver.ID}}:{{range .Stops}}{{.Participant.ID}},{{end}}"
                      data-route-index="{{$routeIndex}}"
                      data-driver-id="{{.Driver.ID}}">
-                <div class="route-header">
-                    <div class="driver-info">
-                        <div class="driver-avatar route-badge" aria-hidden="true">{{add $routeIndex 1}}</div>
-                        <div class="driver-meta">
-                            <h3>
-                                {{.Driver.Name}}
-                                {{if .OrgVehicleID}}<span class="badge badge-info">{{.OrgVehicleName}}</span>{{end}}
-                            </h3>
-                            <p>{{displayAddress .Driver.AddressName .Driver.Address}}</p>
+                <div class="car-heading">
+                    <span class="car-letter" aria-hidden="true"></span>
+                    <div>
+                        <h3>{{.Driver.Name}}</h3>
+                        {{if .OrgVehicleID}}<span class="badge badge-info">{{.OrgVehicleName}}</span>{{end}}
+                        <div class="car-seats">
+                            {{if le .EffectiveCapacity 12}}<span class="seat-pips" aria-hidden="true">{{range $seat := .EffectiveCapacity}}<i {{if lt $seat (len $route.Stops)}}class="filled"{{end}}></i>{{end}}</span>{{end}}
+                            <span class="seat-pill" title="Passengers / available seats">{{len .Stops}}/{{.EffectiveCapacity}} {{pluralize .EffectiveCapacity "seat"}}</span>
                         </div>
                     </div>
-                    <span class="seat-pill" title="Passengers / available seats">{{len .Stops}}/{{.EffectiveCapacity}} {{pluralize .EffectiveCapacity "seat"}}</span>
                     {{if gt $routeCount 1}}
-                    <div class="route-tools">
-                        <button type="button" class="btn btn-sm btn-outline" data-session-action="edit" aria-label="Swap {{.Driver.Name}} with another driver" data-editor-url="/api/v1/routes/editor?session_id={{$.SessionID}}&amp;action=swap&amp;from_route_index={{$routeIndex}}" onclick="openRouteEditor(this)">Swap driver</button>
-                    </div>
+                    <button type="button" class="btn btn-sm btn-outline" data-session-action="edit" aria-label="Swap {{.Driver.Name}} with another driver" data-editor-url="/api/v1/routes/editor?session_id={{$.SessionID}}&amp;action=swap&amp;from_route_index={{$routeIndex}}" onclick="openRouteEditor(this)">{{template "icon" "ArrowRightLeft"}} Swap</button>
+                    <button type="button" class="car-toggle" aria-expanded="{{if eq $routeIndex 0}}true{{else}}false{{end}}" aria-label="Stops for {{.Driver.Name}}" onclick="toggleRoute(this)">{{template "icon" "ChevronDown"}}</button>
                     {{end}}
                 </div>
+                <div class="car-body">
+                    <div class="route-timings">
+                        {{if $.IsOutOfBalance}}
+                        <div class="text-danger">Unavailable until within capacity</div>
+                        {{else if $measured}}
+                        <details class="leg-distances">
+                        <summary><span>{{template "icon" "Clock3"}} {{formatDuration $measured.RouteDurationSecs}}</span>
+                            <span>{{template "icon" "Route"}} {{formatDistance $measured.TotalDistanceMeters $useMiles}}</span>
+                            <span>+{{formatDuration $measured.DetourSecs}} detour</span></summary>
+                        <dl>
+                        <div class="stat"><dt>{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}}</dt><dd>{{formatDistance $measured.TotalDropoffDistanceMeters $useMiles}}</dd></div>
+                        <div class="stat"><dt>{{if eq .Mode "pickup"}}To Activity{{else}}To Home{{end}}</dt><dd>{{formatDistance $measured.DistanceToDriverHomeMeters $useMiles}}</dd></div>
+                        </dl>
+                        </details>
+                        {{else}}
+                        <div class="route-timings-status">{{$timing.Message}}{{if and .Stops (eq $timing.Status "stale" "failed")}} <button type="button" class="btn btn-sm btn-outline" data-session-action="timings" onclick="showRouteTimings(this)">Show timings</button>{{end}}</div>
+                        {{end}}
+                    </div>
 
-                <dl class="route-stats route-timings">
-                    {{if $.IsOutOfBalance}}
-                    <div class="stat stat-paused text-danger"><dt>Route totals</dt><dd>Unavailable until within capacity</dd></div>
-                    {{else if $measured}}
-                    <div class="stat"><dt>{{if eq .Mode "pickup"}}Pickup{{else}}Dropoff{{end}}</dt><dd>{{formatDistance $measured.TotalDropoffDistanceMeters $useMiles}}</dd></div>
-                    <div class="stat"><dt>{{if eq .Mode "pickup"}}To Activity{{else}}To Home{{end}}</dt><dd>{{formatDistance $measured.DistanceToDriverHomeMeters $useMiles}}</dd></div>
-                    <div class="stat"><dt>Total</dt><dd>{{formatDistance $measured.TotalDistanceMeters $useMiles}}</dd></div>
-                    <div class="stat"><dt>Detour</dt><dd>{{formatDuration $measured.DetourSecs}}</dd></div>
-                    {{else}}
-                    <div class="stat stat-paused route-timings-status"><dt>Timings</dt><dd>{{$timing.Message}}{{if and .Stops (eq $timing.Status "stale" "failed")}} <button type="button" class="btn btn-sm btn-outline" data-session-action="timings" onclick="showRouteTimings(this)">Show timings</button>{{end}}</dd></div>
-                    {{end}}
-                </dl>
-
-                <div class="route-stops">
-                    {{if .Stops}}
-                    {{range $stopIndex, $stop := .Stops}}
-                    {{$measuredStop := 0.0}}{{$measuredCumulative := ""}}
-                    {{if $measured}}{{with index $measured.Stops $stopIndex}}{{$measuredStop = .DistanceFromPrevMeters}}{{$measuredCumulative = printf "%.0f" .CumulativeDurationSecs}}{{end}}{{end}}
-                    <div class="stop-item"
-                         data-participant-name="{{.Participant.Name}}"
-                         data-participant-address="{{.Participant.Address}}"
-                         data-participant-address-name="{{.Participant.AddressName}}"
-                         data-participant-lat="{{printf "%.6f" .Participant.Lat}}"
-                         data-participant-lng="{{printf "%.6f" .Participant.Lng}}"
-                         data-stop-cumulative-duration-secs="{{$measuredCumulative}}"
-                         data-participant-id="{{.Participant.ID}}">
-                        <div class="stop-number">{{add $stopIndex 1}}</div>
-                        <div class="stop-details">
-                            <h4>{{.Participant.Name}}</h4>
-                            <p>{{displayAddress .Participant.AddressName .Participant.Address}}</p>
-                        </div>
-                        {{if and (not $.IsOutOfBalance) $measured}}<div class="stop-distance">
-                            <strong class="stop-eta"></strong>
-                            {{if eq $stopIndex 0}}
-                                {{if eq $route.Mode "pickup"}}
-                                    {{formatDistance $measuredStop $useMiles}} from {{$route.Driver.Name}}'s home
+                    <div class="ride-stops">
+                        {{if .Stops}}
+                        {{range $stopIndex, $stop := .Stops}}
+                        {{$measuredStop := 0.0}}{{$measuredCumulative := ""}}
+                        {{if $measured}}{{with index $measured.Stops $stopIndex}}{{$measuredStop = .DistanceFromPrevMeters}}{{$measuredCumulative = printf "%.0f" .CumulativeDurationSecs}}{{end}}{{end}}
+                        <div class="stop-item"
+                             data-participant-name="{{.Participant.Name}}"
+                             data-participant-address="{{.Participant.Address}}"
+                             data-participant-address-name="{{.Participant.AddressName}}"
+                             data-participant-lat="{{printf "%.6f" .Participant.Lat}}"
+                             data-participant-lng="{{printf "%.6f" .Participant.Lng}}"
+                             data-stop-cumulative-duration-secs="{{$measuredCumulative}}"
+                             data-participant-id="{{.Participant.ID}}">
+                            <div class="ride-number">{{add $stopIndex 1}}</div>
+                            <div class="stop-details">
+                                <h4>{{.Participant.Name}}</h4>
+                                <p>{{displayAddress .Participant.AddressName .Participant.Address}}</p>
+                            </div>
+                            {{if and (not $.IsOutOfBalance) $measured}}<div class="stop-distance">
+                                <strong class="stop-eta"></strong><span class="leg-distance">
+                                {{if eq $stopIndex 0}}
+                                    {{if eq $route.Mode "pickup"}}
+                                        {{formatDistance $measuredStop $useMiles}} from {{$route.Driver.Name}}'s home
+                                    {{else}}
+                                        {{formatDistance $measuredStop $useMiles}} from {{$activityLocation.Name}}
+                                    {{end}}
                                 {{else}}
-                                    {{formatDistance $measuredStop $useMiles}} from {{$activityLocation.Name}}
+                                    {{formatDistance $measuredStop $useMiles}}
                                 {{end}}
-                            {{else}}
-                                {{formatDistance $measuredStop $useMiles}}
+                            </span></div>
+                            {{end}}
+                            {{if gt $routeCount 1}}
+                            <div class="stop-actions">
+                                <button type="button" class="btn btn-sm btn-outline" data-session-action="edit" aria-label="Move {{.Participant.Name}} to another route" data-editor-url="/api/v1/routes/editor?session_id={{$.SessionID}}&amp;action=move&amp;from_route_index={{$routeIndex}}&amp;participant_id={{.Participant.ID}}" onclick="openRouteEditor(this)" title="Move rider">{{template "icon" "MoveRight"}}</button>
+                            </div>
                             {{end}}
                         </div>
                         {{end}}
-                        {{if gt $routeCount 1}}
-                        <div class="stop-actions">
-                            <button type="button" class="btn btn-sm btn-outline" data-session-action="edit" aria-label="Move {{.Participant.Name}} to another route" data-editor-url="/api/v1/routes/editor?session_id={{$.SessionID}}&amp;action=move&amp;from_route_index={{$routeIndex}}&amp;participant_id={{.Participant.ID}}" onclick="openRouteEditor(this)">Move</button>
+                        <div class="ride-end">
+                            <span class="ride-number">{{if eq .Mode "pickup"}}{{template "icon" "MapPin"}}{{else}}{{template "icon" "House"}}{{end}}</span>
+                            <div class="stop-details">
+                                {{if eq .Mode "pickup"}}<h4>{{$activityLocation.Name}}</h4><p>{{$activityLocation.Address}}</p>
+                                {{else}}<h4>Driver’s home</h4><p>{{displayAddress .Driver.AddressName .Driver.Address}}</p>{{end}}
+                            </div>
+                            <strong class="end-eta"></strong>
+                        </div>
+                        {{else}}
+                        <div class="empty-route-message">
+                            <p class="text-muted">No passengers yet. Use "Move" on another route to add riders here.</p>
                         </div>
                         {{end}}
                     </div>
-                    {{end}}
-                    {{else}}
-                    <div class="empty-route-message">
-                        <p class="text-muted">No passengers yet. Use "Move" on another route to add riders here.</p>
-                    </div>
-                    {{end}}
-                </div>
 
-                <div class="route-footer">
-                    {{if and $measured $.Attribution}}<span class="route-attribution" title="{{"Current estimates for this itinerary"}}"><picture><source srcset="/static/img/google-maps-attribution-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/img/google-maps-attribution.svg" alt="Google Maps" width="98" height="18"></picture></span>{{end}}
-                    <button type="button" class="btn btn-sm btn-outline" data-session-action="copy" onclick="copyRoute(this)" {{if $.IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>Copy for driver</button>
-                    <button type="button" class="btn btn-sm btn-outline" data-session-action="copy" onclick="copyRoute(this, 'parent')" {{if $.IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>Copy for parents</button>
-                    <button type="button" class="btn btn-sm btn-outline" data-session-action="preview" onclick="previewRoute(this)">Preview</button>
+                    <div class="route-footer">
+                        {{if and $measured $.Attribution}}<span class="route-attribution" title="{{"Current estimates for this itinerary"}}"><picture><source srcset="/static/img/google-maps-attribution-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/img/google-maps-attribution.svg" alt="Google Maps" width="98" height="18"></picture></span>{{end}}
+                        <button type="button" class="btn btn-sm btn-outline" data-session-action="copy" onclick="copyRoute(this)" {{if $.IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>{{template "icon" "Copy"}} Copy for driver</button>
+                        <button type="button" class="btn btn-sm btn-outline" data-session-action="copy" onclick="copyRoute(this, 'parent')" {{if $.IsOutOfBalance}}disabled title="Redistribute passengers to re-enable copying"{{end}}>{{template "icon" "Copy"}} Copy for parents</button>
+                        <button type="button" class="btn btn-sm btn-outline" data-session-action="preview" onclick="previewRoute(this)">Preview</button>
+                    </div>
                 </div>
             </section>
             {{end}}
@@ -186,8 +193,9 @@
             </div>
             {{end}}
 
-            <div class="card save-event-card" id="save-event-panel">
-                <div class="card-header"><h3 class="card-title">Save this event</h3></div>
+            </div>
+            <dialog class="planner-roster-dialog" id="save-event-panel" aria-labelledby="save-heading">
+                <header class="roster-dialog-header"><h2 id="save-heading">Save this event</h2><button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Close</button></header>
                 <form {{if not .IsOutOfBalance}}hx-post="/api/v1/events"{{end}}
                       hx-target="#save-result"
                       hx-indicator="#save-loading" hx-disabled-elt="find button[type=submit]" hx-sync="this:drop">
@@ -207,7 +215,7 @@
                     {{if .IsOutOfBalance}}<p class="text-danger mt-2 mb-0">Saving is disabled while vehicles are over capacity.</p>{{end}}
                     <div id="save-result" class="mt-3"></div>
                 </form>
-            </div>
+            </dialog>
         </div>
     </div>
 </div>

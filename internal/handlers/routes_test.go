@@ -1108,7 +1108,7 @@ func TestHandleGetRouteSession_PickupSessionRendersPickupLabelsAndUnusedDrivers(
 		"from Driver1's home",
 		"Add unused driver (1)",
 		`class="seat-pill" title="Passengers / available seats">1/4 seats</span>`,
-		`class="label">Participant`,
+		`class="label">Rider`,
 		`class="label">Driver`,
 		`&amp;action=add`,
 	} {

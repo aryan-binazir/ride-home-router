@@ -1,32 +1,18 @@
 {{define "content"}}
-<div class="planner-split" id="planner-workspace">
-    <form id="event-form" class="plan-pane">
-        <div class="panehead plan-pane-header">
-            <div class="panehead-copy">
-                <h1>Plan an event</h1>
-                <p>Four steps, then calculate one route per driver.</p>
+<div id="planner-workspace" class="scroll">
+    <form id="event-form">
+        <header class="ride-hero">
+            <div class="ride-width">
+                <button type="button" class="ride-back" id="back-to-routes" hidden>{{template "icon" "ArrowLeft"}} <span>Back to routes</span></button>
+                <h1 tabindex="-1">Plan a ride</h1>
+                <p>Choose where, when and who’s riding.</p>
             </div>
-            <button type="button"
-                    class="pane-toggle"
-                    id="plan-pane-toggle"
-                    aria-expanded="true"
-                    aria-controls="plan-pane-content"
-                    aria-label="Collapse plan panel"
-                    title="Collapse plan panel">
-                <span aria-hidden="true">‹</span>
-            </button>
-            <span class="plan-rail-label" aria-hidden="true">Plan</span>
-        </div>
-
-        <div class="plan-pane-content" id="plan-pane-content">
-            <div class="scroll plan-pane-scroll">
-                <section class="planner-block plan-step plan-step-location">
-                    <div class="blockhead">
-                        <span class="step-index" aria-hidden="true">1</span>
-                        <h2>Activity location</h2>
-                        <a href="/activity-locations" class="link">Manage</a>
-                    </div>
-
+        </header>
+        <div class="ride-width ride-grid">
+            <section class="ride-panel">
+                <h2>Ride details</h2>
+                <div class="ride-location">
+                    <span class="ride-label">Activity location</span>
                     {{if .ActivityLocations}}
                     <div class="form-group mb-0">
                         <label class="form-label visually-hidden" for="activity-location-native">Location</label>
@@ -38,210 +24,44 @@
                         <p>Add one on the <a href="/activity-locations">Activity Locations</a> page before calculating routes.</p>
                     </div>
                     {{end}}
-                </section>
-
-                <section class="planner-block plan-step plan-step-participants">
-                    <div class="blockhead"><span class="step-index" aria-hidden="true">2</span><h2>Participants</h2></div>
-                    <div class="step-summary">
-                    <p class="picker-summary"><strong data-picker-summary="participants">0</strong> selected</p>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('participants-dialog').showModal()" aria-haspopup="dialog">Choose participants</button>
-                    </div>
-                    <dialog id="participants-dialog" class="planner-roster-dialog" aria-labelledby="participants-dialog-title">
-                      <header class="roster-dialog-header">
-                        <h2 id="participants-dialog-title">Choose participants</h2>
-                        <button type="button" class="btn btn-sm btn-outline" onclick="this.closest('dialog').close()" aria-label="Close participants">Close</button>
-                      </header>
-                      <div class="roster-dialog-body">
-
-                    {{if .Participants}}
-                    <div class="panel-toolbar panel-toolbar-stack">
-                        {{if .Labels}}
-                        <div class="filter-chip-toolbar">
-                            <div class="filter-chip-list" id="participants-label-filters">
-                                {{range .Labels}}
-                                <button type="button"
-                                        class="filter-chip label-filter-chip"
-                                        data-list-id="participants-selection"
-                                        data-label-id="{{.ID}}"
-                                        aria-pressed="false"
-                                        onclick="toggleLabelFilter(this)">
-                                    {{.Name}}
-                                </button>
-                                {{end}}
-                            </div>
-                        </div>
-                        {{end}}
-                        <input type="search"
-                               id="participants-search"
-                               class="form-input form-input-search"
-                               placeholder="Search participants"
-                               aria-label="Search participants"
-                               data-filter-role="search"
-                               data-list-id="participants-selection"
-                               oninput="filterSelectList(this, 'participants-selection')">
-                        <span class="panel-count text-muted">
-                            <strong id="participants-selected-count">0</strong> selected
-                            <button type="button" class="link" onclick="selectAllParticipants()">Select all matching</button>
-                            <button type="button" class="link" onclick="clearPlannerFilters('participants-selection')">Clear filters</button>
-                        </span>
-                    </div>
-
-                    {{block "planner_participants" .}}
-                    <div id="participants-picker">
-                    <div class="select-list" id="participants-selection" {{if .PagedPickers}}data-page-source="participants"{{end}}>
-                        {{range .Participants}}
-                        <label class="select-row"
-                               data-search="{{.Name}} {{.AddressName}} {{.Address}}"
-                               data-labels="{{labelIDsFor $.ParticipantLabels .ID}}">
-                            <input type="checkbox"
-                                   name="participant_ids"
-                                   value="{{.ID}}"
-                                   class="form-checkbox participant-checkbox select-control" {{if index $.SelectedParticipants .ID}}checked{{end}}>
-                            <span class="select-row-content">
-                                <span class="select-row-title">{{.Name}}</span>
-                                <span class="select-row-subtitle">{{displayAddress .AddressName .Address}}</span>
-                            </span>
-                        </label>
-                        {{end}}
-                    </div>
-                    {{range .HiddenParticipants}}<input hidden type="checkbox" class="participant-checkbox" name="participant_ids" value="{{.}}" checked>{{end}}
-                    {{if .PagedPickers}}<nav class="route-editor-pagination" aria-label="Participant pages">{{if .PickerOffset}}<button type="button" class="link" onclick="requestPlannerPicker('participants', {{.PickerPrevious}})">Previous</button>{{end}}{{if .ParticipantNext}}<button type="button" class="link" onclick="requestPlannerPicker('participants', {{.ParticipantNext}})">Next</button>{{end}}</nav>{{end}}
-                    </div>
-                    {{end}}
-                    {{else}}
-                    <div class="empty-state compact-empty-state">
-                        <h3>No participants yet</h3>
-                        <p>Add participants on the <a href="/participants">Participants</a> page first.</p>
-                    </div>
-                    {{end}}
-                      </div>
-                      <footer class="roster-dialog-footer"><span class="text-muted">Selections update as you choose.</span><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Done</button></footer>
-                    </dialog>
-                </section>
-
-                <section class="planner-block plan-step plan-step-drivers">
-                    <div class="blockhead"><span class="step-index" aria-hidden="true">3</span><h2>Drivers</h2></div>
-                    <div class="step-summary">
-                    <p class="picker-summary"><strong data-picker-summary="drivers">0</strong> selected · <strong data-picker-summary="seats">0</strong> seats</p>
-                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('drivers-dialog').showModal()" aria-haspopup="dialog">Choose drivers</button>
-                    </div>
-                    <div class="seat-meter" id="seat-meter" data-state="empty" hidden>
-                        <div class="seat-meter-track" aria-hidden="true"><span class="seat-meter-fill" id="seat-meter-fill"></span></div>
-                        <p class="seat-meter-text" id="seat-meter-text" role="status"></p>
-                    </div>
-                    <dialog id="drivers-dialog" class="planner-roster-dialog" aria-labelledby="drivers-dialog-title">
-                      <header class="roster-dialog-header">
-                        <h2 id="drivers-dialog-title">Choose drivers</h2>
-                        <button type="button" class="btn btn-sm btn-outline" onclick="this.closest('dialog').close()" aria-label="Close drivers">Close</button>
-                      </header>
-                      <div class="roster-dialog-body">
-
-                    {{if .Drivers}}
-                    <div class="panel-toolbar panel-toolbar-stack">
-                        {{if .Labels}}
-                        <div class="filter-chip-toolbar">
-                            <div class="filter-chip-list" id="drivers-label-filters">
-                                {{range .Labels}}
-                                <button type="button"
-                                        class="filter-chip label-filter-chip"
-                                        data-list-id="drivers-selection"
-                                        data-label-id="{{.ID}}"
-                                        aria-pressed="false"
-                                        onclick="toggleLabelFilter(this)">
-                                    {{.Name}}
-                                </button>
-                                {{end}}
-                            </div>
-                        </div>
-                        {{end}}
-                        <input type="search"
-                               id="drivers-search"
-                               class="form-input form-input-search"
-                               placeholder="Search drivers"
-                               aria-label="Search drivers"
-                               data-filter-role="search"
-                               data-list-id="drivers-selection"
-                               oninput="filterSelectList(this, 'drivers-selection')">
-                        <span class="panel-count text-muted">
-                            <strong id="drivers-selected-count">0</strong> selected ·
-                            <span id="drivers-selected-seats">0</span> available seats
-                            <button type="button" class="link" onclick="selectAllDrivers()">Select all matching</button>
-                            <button type="button" class="link" onclick="clearPlannerFilters('drivers-selection')">Clear filters</button>
-                        </span>
-                    </div>
-
-                    {{block "planner_drivers" .}}
-                    <div id="drivers-picker">
-                    <div class="select-list" id="drivers-selection" {{if .PagedPickers}}data-page-source="drivers"{{end}}>
-                        {{range .Drivers}}
-                        <label class="select-row"
-                               data-search="{{.Name}} {{.AddressName}} {{.Address}}"
-                               data-labels="{{labelIDsFor $.DriverLabels .ID}}">
-                            <input type="checkbox"
-                                   name="driver_ids"
-                                   value="{{.ID}}"
-                                   class="form-checkbox driver-checkbox select-control"
-                                   data-capacity="{{.VehicleCapacity}}"
-                                   data-driver-name="{{.Name}}"
-                                   data-driver-address="{{.Address}}"
-                                   data-driver-address-name="{{.AddressName}}" {{if index $.SelectedDrivers .ID}}checked{{end}}>
-                            <span class="select-row-content">
-                                <span class="select-row-title">{{.Name}}</span>
-                                <span class="select-row-subtitle">{{displayAddress .AddressName .Address}}</span>
-                                <span class="select-row-meta">
-                                    <span class="seats van-personal-capacity-badge">{{.VehicleCapacity}} personal {{pluralize .VehicleCapacity "seat"}}</span>
-                                </span>
-                                {{template "vehicle_assignment" (dict "Driver" . "Selected" (index $.SelectedDrivers .ID) "Vehicle" (index $.AssignedVehicles .ID))}}
-                            </span>
-                        </label>
-                        {{end}}
-                    </div>
-                    {{range .HiddenDrivers}}
-                    <input hidden type="checkbox" class="driver-checkbox" name="driver_ids" value="{{.ID}}" data-capacity="{{.VehicleCapacity}}" checked>
-                    <span hidden id="van-control-{{.ID}}"><select hidden id="van-assignment-{{.ID}}" class="van-assignment-select" data-driver-id="{{.ID}}" name="org_vehicle_{{.ID}}">{{with index $.AssignedVehicles .ID}}<option selected value="{{.ID}}" data-capacity="{{.Capacity}}">{{.Name}}</option>{{else}}<option selected value="" data-capacity="{{.VehicleCapacity}}">Personal vehicle</option>{{end}}</select></span>
-                    {{end}}
-                    {{if .PagedPickers}}<nav class="route-editor-pagination" aria-label="Driver pages">{{if .PickerOffset}}<button type="button" class="link" onclick="requestPlannerPicker('drivers', {{.PickerPrevious}})">Previous</button>{{end}}{{if .DriverNext}}<button type="button" class="link" onclick="requestPlannerPicker('drivers', {{.DriverNext}})">Next</button>{{end}}</nav>{{end}}
-                    </div>
-                    {{end}}
-                    {{else}}
-                    <div class="empty-state compact-empty-state">
-                        <h3>No drivers yet</h3>
-                        <p>Add drivers on the <a href="/drivers">Drivers</a> page first.</p>
-                    </div>
-                    {{end}}
-                      </div>
-                      <footer class="roster-dialog-footer"><span class="text-muted">Selections update as you choose.</span><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Done</button></footer>
-                    </dialog>
-                </section>
-
-                <section class="planner-block plan-step route-options">
-                    <div class="blockhead"><span class="step-index" aria-hidden="true">4</span><h2>Route options</h2></div>
-                    <div class="route-options-row">
-                        <div class="form-group mb-0">
-                            <label class="form-label" for="route-time" id="route-time-label">Depart activity location at</label>
-                            <input type="time" id="route-time" name="route_time" class="form-input" required>
-                        </div>
-                        <div class="form-group mb-0">
-                            <span class="form-label" id="route-mode-label">Route mode</span>
-                            <div class="radio-group segmented" role="radiogroup" aria-labelledby="route-mode-label">
-                                <label class="checkbox-label">
-                                    <input type="radio" name="mode" value="dropoff" checked class="form-radio">
-                                    <span>Dropoff</span>
-                                </label>
-                                <label class="checkbox-label">
-                                    <input type="radio" name="mode" value="pickup" class="form-radio">
-                                    <span>Pickup</span>
-                                </label>
-                            </div>
+                </div>
+                <div class="route-options">
+                    <div>
+                        <span class="ride-label" id="route-mode-label">Direction</span>
+                        <div class="radio-group" role="radiogroup" aria-labelledby="route-mode-label">
+                            <label><input type="radio" name="mode" value="dropoff" checked>Dropoff</label>
+                            <label><input type="radio" name="mode" value="pickup">Pickup</label>
                         </div>
                     </div>
-                    <p class="form-help" id="route-time-help">Dropoff routes start at the activity location. Stop times in the copied lists count forward from this time.</p>
-                </section>
-            </div>
-
-            <div class="action-bar">
-                <button type="button" class="btn btn-secondary" onclick="clearSelections()">Clear all</button>
-                <div class="action-bar-stats text-muted" id="selection-stats"></div>
+                    <div>
+                        <label for="route-time" class="ride-label"><span class="visually-hidden" id="route-time-label">Depart activity location at</span><span aria-hidden="true" id="time-caption">Depart at</span></label>
+                        <input type="time" id="route-time" name="route_time" class="form-input" required aria-describedby="route-time-help">
+                    </div>
+                </div>
+                <p class="visually-hidden" id="route-time-help"></p>
+                <div class="people-heading"><h2>People</h2><button type="button" class="link" onclick="clearSelections()">Clear all</button></div>
+                <button type="button" class="choose-people" onclick="document.getElementById('participants-dialog').showModal()" aria-haspopup="dialog">
+                    {{template "icon" "UsersRound"}}
+                    <span><strong>Riders</strong><span data-picker-summary="participants">0</span> selected</span>
+                    <span>Choose {{template "icon" "ChevronRight"}}</span>
+                </button>
+                <button type="button" class="choose-people" onclick="document.getElementById('drivers-dialog').showModal()" aria-haspopup="dialog">
+                    {{template "icon" "CarFront"}}
+                    <span><strong>Drivers</strong><span data-picker-summary="drivers">0</span> selected · <span data-picker-summary="seats">0</span> seats</span>
+                    <span>Choose {{template "icon" "ChevronRight"}}</span>
+                </button>
+            </section>
+            <section class="ride-ticket">
+                <h2>Ride summary</h2>
+                <div class="ticket-counts">
+                    <div><strong data-picker-summary="participants">0</strong>Riders</div>
+                    <div><strong data-picker-summary="seats">0</strong><span id="seat-unit">Seats</span> across <span data-picker-summary="drivers">0</span> <span id="driver-unit">drivers</span></div>
+                </div>
+                <div id="seat-meter" data-state="empty">
+                    <div class="seat-meter-track" aria-hidden="true"><div id="seat-meter-fill"></div></div>
+                    <p id="seat-meter-text" role="status"></p>
+                </div>
+                <div class="ticket-trip">{{template "icon" "MapPin"}} <strong id="ticket-location">Choose location</strong> <span id="ticket-mode"></span></div>
                 <button type="button"
                         class="btn btn-primary"
                         hx-post="/api/v1/routes/calculate"
@@ -251,61 +71,184 @@
                         hx-indicator=".calculate-indicator"
                         hx-trigger="click[validateBeforeCalculate()]"
                         id="calculate-btn">
-                    <span class="calc-btn-text">Calculate routes</span>
+                    <span class="calc-btn-text">Calculate routes {{template "icon" "ArrowRight"}}</span>
                     <span class="calc-btn-loading htmx-indicator calculate-indicator">
                         <span class="loading"></span>
                         Calculating…
                     </span>
                 </button>
-            </div>
+            </section>
         </div>
-    </form>
+        <dialog id="participants-dialog" class="planner-roster-dialog" aria-labelledby="participants-dialog-title">
+          <header class="roster-dialog-header">
+            <h2 id="participants-dialog-title">Choose participants</h2>
+            <button type="button" class="btn btn-sm btn-outline" onclick="this.closest('dialog').close()" aria-label="Close participants">Close</button>
+          </header>
+          <div class="roster-dialog-body">
 
-    <section class="results-pane" aria-label="Route results">
-        <template id="results-empty-state-template">
-            <div class="results-header">
-                <div>
-                    <h2>Routes</h2>
-                    <p>Routes appear here after you calculate.</p>
+        {{if .Participants}}
+        <div class="panel-toolbar panel-toolbar-stack">
+            {{if .Labels}}
+            <div class="filter-chip-toolbar">
+                <div class="filter-chip-list" id="participants-label-filters">
+                    {{range .Labels}}
+                    <button type="button"
+                            class="filter-chip label-filter-chip"
+                            data-list-id="participants-selection"
+                            data-label-id="{{.ID}}"
+                            aria-pressed="false"
+                            onclick="toggleLabelFilter(this)">
+                        {{.Name}}
+                    </button>
+                    {{end}}
                 </div>
             </div>
-            <div class="results-scroll scroll">
-                <div class="results-body planner-empty-state">
-                    <div class="empty-state">
-                        <h3>No routes yet</h3>
-                        <p>Choose a location, participants and drivers, then press <strong>Calculate routes</strong> to get one route per driver.</p>
-                    </div>
-                </div>
-            </div>
-            <div class="results-loading htmx-indicator calculate-indicator">
-                <div class="loading-overlay">
-                    <span class="loading loading-lg"></span>
-                    <p>Calculating routes…</p>
-                </div>
-            </div>
-        </template>
-        <div id="results-section" class="results-section">
-            <div class="results-header">
-                <div>
-                    <h2>Routes</h2>
-                    <p>Routes appear here after you calculate.</p>
-                </div>
-            </div>
-            <div class="results-scroll scroll">
-                <div class="results-body planner-empty-state">
-                    <div class="empty-state">
-                        <h3>No routes yet</h3>
-                        <p>Choose a location, participants and drivers, then press <strong>Calculate routes</strong> to get one route per driver.</p>
-                    </div>
-                </div>
-            </div>
-            <div class="results-loading htmx-indicator calculate-indicator">
-                <div class="loading-overlay">
-                    <span class="loading loading-lg"></span>
-                    <p>Calculating routes…</p>
-                </div>
-            </div>
+            {{end}}
+            <input type="search"
+                   id="participants-search"
+                   class="form-input form-input-search"
+                   placeholder="Search participants"
+                   aria-label="Search participants"
+                   data-filter-role="search"
+                   data-list-id="participants-selection"
+                   oninput="filterSelectList(this, 'participants-selection')">
+            <span class="panel-count text-muted">
+                <strong id="participants-selected-count">0</strong> selected
+                <button type="button" class="link" onclick="selectAllParticipants()">Select all matching</button>
+                <button type="button" class="link" onclick="clearPlannerFilters('participants-selection')">Clear filters</button>
+            </span>
         </div>
-    </section>
+
+        {{block "planner_participants" .}}
+        <div id="participants-picker">
+        <div class="select-list" id="participants-selection" {{if .PagedPickers}}data-page-source="participants"{{end}}>
+            {{range .Participants}}
+            <label class="select-row"
+                   data-search="{{.Name}} {{.AddressName}} {{.Address}}"
+                   data-labels="{{labelIDsFor $.ParticipantLabels .ID}}">
+                <input type="checkbox"
+                       name="participant_ids"
+                       value="{{.ID}}"
+                       class="form-checkbox participant-checkbox select-control" {{if index $.SelectedParticipants .ID}}checked{{end}}>
+                <span class="select-row-content">
+                    <span class="select-row-title">{{.Name}}</span>
+                    <span class="select-row-subtitle">{{displayAddress .AddressName .Address}}</span>
+                </span>
+            </label>
+            {{else}}<p class="text-muted" role="status">No matching participants.</p>{{end}}
+        </div>
+        {{range .HiddenParticipants}}<input hidden type="checkbox" class="participant-checkbox" name="participant_ids" value="{{.}}" checked>{{end}}
+        {{if .PagedPickers}}<nav class="route-editor-pagination" aria-label="Participant pages">{{if .PickerOffset}}<button type="button" class="link" onclick="requestPlannerPicker('participants', {{.PickerPrevious}})">Previous</button>{{end}}{{if .ParticipantNext}}<button type="button" class="link" onclick="requestPlannerPicker('participants', {{.ParticipantNext}})">Next</button>{{end}}</nav>{{end}}
+        </div>
+        {{end}}
+        {{else}}
+        <div class="empty-state compact-empty-state">
+            <h3>No participants yet</h3>
+            <p>Add participants on the <a href="/participants">Participants</a> page first.</p>
+        </div>
+        {{end}}
+          </div>
+          <footer class="roster-dialog-footer"><span class="text-muted">Selections update as you choose.</span><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Done</button></footer>
+        </dialog>
+        <dialog id="drivers-dialog" class="planner-roster-dialog" aria-labelledby="drivers-dialog-title">
+          <header class="roster-dialog-header">
+            <h2 id="drivers-dialog-title">Choose drivers</h2>
+            <button type="button" class="btn btn-sm btn-outline" onclick="this.closest('dialog').close()" aria-label="Close drivers">Close</button>
+          </header>
+          <div class="roster-dialog-body">
+
+        {{if .Drivers}}
+        <div class="panel-toolbar panel-toolbar-stack">
+            {{if .Labels}}
+            <div class="filter-chip-toolbar">
+                <div class="filter-chip-list" id="drivers-label-filters">
+                    {{range .Labels}}
+                    <button type="button"
+                            class="filter-chip label-filter-chip"
+                            data-list-id="drivers-selection"
+                            data-label-id="{{.ID}}"
+                            aria-pressed="false"
+                            onclick="toggleLabelFilter(this)">
+                        {{.Name}}
+                    </button>
+                    {{end}}
+                </div>
+            </div>
+            {{end}}
+            <input type="search"
+                   id="drivers-search"
+                   class="form-input form-input-search"
+                   placeholder="Search drivers"
+                   aria-label="Search drivers"
+                   data-filter-role="search"
+                   data-list-id="drivers-selection"
+                   oninput="filterSelectList(this, 'drivers-selection')">
+            <span class="panel-count text-muted">
+                <strong id="drivers-selected-count">0</strong> selected ·
+                <span id="drivers-selected-seats">0</span> available seats
+                <button type="button" class="link" onclick="selectAllDrivers()">Select all matching</button>
+                <button type="button" class="link" onclick="clearPlannerFilters('drivers-selection')">Clear filters</button>
+            </span>
+        </div>
+
+        {{block "planner_drivers" .}}
+        <div id="drivers-picker">
+        <div class="select-list" id="drivers-selection" {{if .PagedPickers}}data-page-source="drivers"{{end}}>
+            {{range .Drivers}}
+            <label class="select-row"
+                   data-search="{{.Name}} {{.AddressName}} {{.Address}}"
+                   data-labels="{{labelIDsFor $.DriverLabels .ID}}">
+                <input type="checkbox"
+                       name="driver_ids"
+                       value="{{.ID}}"
+                       class="form-checkbox driver-checkbox select-control"
+                       data-capacity="{{.VehicleCapacity}}"
+                       data-driver-name="{{.Name}}"
+                       data-driver-address="{{.Address}}"
+                       data-driver-address-name="{{.AddressName}}" {{if index $.SelectedDrivers .ID}}checked{{end}}>
+                <span class="select-row-content">
+                    <span class="select-row-title">{{.Name}}</span>
+                    <span class="select-row-subtitle">{{displayAddress .AddressName .Address}}</span>
+                    <span class="select-row-meta">
+                        <span class="seats van-personal-capacity-badge">{{.VehicleCapacity}} personal {{pluralize .VehicleCapacity "seat"}}</span>
+                    </span>
+                    {{template "vehicle_assignment" (dict "Driver" . "Selected" (index $.SelectedDrivers .ID) "Vehicle" (index $.AssignedVehicles .ID))}}
+                </span>
+            </label>
+            {{else}}<p class="text-muted" role="status">No matching drivers.</p>{{end}}
+        </div>
+        {{range .HiddenDrivers}}
+        <input hidden type="checkbox" class="driver-checkbox" name="driver_ids" value="{{.ID}}" data-capacity="{{.VehicleCapacity}}" checked>
+        <span hidden id="van-control-{{.ID}}"><select hidden id="van-assignment-{{.ID}}" class="van-assignment-select" data-driver-id="{{.ID}}" name="org_vehicle_{{.ID}}">{{with index $.AssignedVehicles .ID}}<option selected value="{{.ID}}" data-capacity="{{.Capacity}}">{{.Name}}</option>{{else}}<option selected value="" data-capacity="{{.VehicleCapacity}}">Personal vehicle</option>{{end}}</select></span>
+        {{end}}
+        {{if .PagedPickers}}<nav class="route-editor-pagination" aria-label="Driver pages">{{if .PickerOffset}}<button type="button" class="link" onclick="requestPlannerPicker('drivers', {{.PickerPrevious}})">Previous</button>{{end}}{{if .DriverNext}}<button type="button" class="link" onclick="requestPlannerPicker('drivers', {{.DriverNext}})">Next</button>{{end}}</nav>{{end}}
+        </div>
+        {{end}}
+        {{else}}
+        <div class="empty-state compact-empty-state">
+            <h3>No drivers yet</h3>
+            <p>Add drivers on the <a href="/drivers">Drivers</a> page first.</p>
+        </div>
+        {{end}}
+          </div>
+          <footer class="roster-dialog-footer"><span class="text-muted">Selections update as you choose.</span><button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">Done</button></footer>
+        </dialog>
+    </form>
+    <template id="results-empty-state-template"></template>
+    <section id="results-section" aria-label="Route results"></section>
 </div>
+<dialog id="message-preview" class="planner-roster-dialog" aria-labelledby="preview-heading">
+    <header class="roster-dialog-header"><h2 id="preview-heading">Preview message</h2><button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Close</button></header>
+    <div class="roster-dialog-body">
+        <div class="preview-options">
+            <button class="btn btn-outline" data-audience="driver">Driver</button>
+            <button class="btn btn-outline" data-audience="parent">Parents</button>
+        </div>
+        <pre></pre>
+    </div>
+    <footer class="roster-dialog-footer">
+        <button class="btn btn-outline" data-open-map>Google Maps</button>
+        <button class="btn btn-primary" data-copy-message>Copy message</button>
+    </footer>
+</dialog>
 {{end}}

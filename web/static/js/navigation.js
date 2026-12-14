@@ -5,7 +5,25 @@
     const closeButton = document.querySelector('.nav-close');
     if (!toggle || !navigation || !backdrop || !closeButton) return;
     const main = document.querySelector('.app-main');
-    const narrow = window.matchMedia('(max-width: 1100px)');
+    const narrow = window.matchMedia('(max-width: 800px)');
+    const roster = navigation.querySelector('.roster-menu');
+    if (roster) {
+        const syncRoster = () => { roster.open = narrow.matches; };
+        syncRoster();
+        narrow.addEventListener('change', syncRoster);
+        document.addEventListener('click', event => {
+            if (!narrow.matches && !roster.contains(event.target)) roster.open = false;
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && roster.open && !narrow.matches) {
+                roster.open = false;
+                roster.querySelector('summary').focus();
+            }
+        });
+        roster.addEventListener('focusout', event => {
+            if (!narrow.matches && !roster.contains(event.relatedTarget)) roster.open = false;
+        });
+    }
     function close(returnFocus = false) {
         toggle.setAttribute('aria-expanded', 'false');
         navigation.classList.remove('is-open');
@@ -32,7 +50,7 @@
         if (toggle.getAttribute('aria-expanded') !== 'true') return;
         if (event.key === 'Escape') { close(true); return; }
         if (event.key !== 'Tab') return;
-        const items = Array.from(navigation.querySelectorAll('a[href], button:not([hidden])'))
+        const items = Array.from(navigation.querySelectorAll('a[href], summary, button:not([hidden])'))
             .filter(item => item.getClientRects().length);
         const first = items[0], last = items[items.length - 1];
         if (event.shiftKey && document.activeElement === first) {

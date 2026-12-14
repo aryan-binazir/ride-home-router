@@ -57,13 +57,15 @@ func TestPlannerBrowserContainment(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := strings.ReplaceAll(page.String(), ` onerror="document.documentElement.classList.add('planner-load-failed')"`, "")
-	html = strings.ReplaceAll(html, `<link rel="stylesheet" href="`+web.AssetURL("css/style.css")+`">`, "<style>"+read("css/style.css")+"</style>")
+	for _, name := range []string{"css/style.css", "css/editors.css", "css/planner.css"} {
+		html = strings.ReplaceAll(html, `<link rel="stylesheet" href="`+web.AssetURL(name)+`">`, "<style>"+read(name)+"</style>")
+	}
 	for _, name := range []string{"event-planner.js", "ui.js"} {
 		html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/"+name)+`" defer></script>`, "<script>"+read("js/"+name)+"</script>")
 	}
 	html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/htmx.min.js")+`"></script>`, "<script>"+read("js/htmx.min.js")+"</script>")
 	html = strings.ReplaceAll(html, `<script src="`+web.AssetURL("js/auth.js")+`" defer></script>`, "")
-	for _, size := range [][2]int{{821, 850}, {1000, 850}, {1440, 1100}, {2000, 1500}, {390, 1044}, {320, 850}} {
+	for _, size := range [][2]int{{821, 850}, {844, 390}, {1000, 850}, {1440, 1100}, {2000, 1500}, {390, 844}, {320, 568}, {820, 1024}, {3840, 2160}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			dir, err := os.MkdirTemp("/tmp", "rhr-layout-")
 			if err != nil {
@@ -81,10 +83,10 @@ window.addEventListener('load',()=>{
  for(const text of ['Depart activity location at','Arrive at activity location by']) {
   label.textContent=text;
   const timeBox=time.getBoundingClientRect(), modeBox=mode.getBoundingClientRect();
-  if(modeBox.left>=timeBox.right) {
+  if(modeBox.left>=timeBox.right || modeBox.right<=timeBox.left) {
    check(Math.abs(timeBox.top-modeBox.top)<1,'route time and mode tops misaligned: '+text);
    check(Math.abs(timeBox.bottom-modeBox.bottom)<1,'route time and mode bottoms misaligned: '+text);
-  } else check(timeBox.bottom<=modeBox.top,'stacked route controls overlap: '+text);
+  } else check(timeBox.bottom<=modeBox.top || modeBox.bottom<=timeBox.top,'stacked route controls overlap: '+text);
   for(const control of [time,mode]) {
    const box=control.getBoundingClientRect(), panel=document.querySelector('.route-options').getBoundingClientRect();
    check(box.left>=panel.left && box.right<=panel.right,'route control outside panel: '+text);
@@ -105,19 +107,47 @@ window.addEventListener('load',()=>{
   check(!dialog.open && input.checked && input.form.id==='event-form',kind+' selection retained in event form');
  }
 
- const target=document.querySelector('#results-section');
+ const fits=selector=>{
+  for(const element of document.querySelectorAll(selector)) {
+   check(element.scrollWidth<=element.clientWidth+1,element.className+' overflows '+element.clientWidth);
+  }
+ };
+ fits('html,.appbar,.ride-panel,.ride-ticket,.route-options,.choose-people');
+ if(wide)check(document.documentElement.scrollHeight===innerHeight,'planner extends below viewport');
+ check(document.querySelector('.ride-ticket [data-picker-summary=participants]').textContent==='1','ticket missed the rider');
+ check(document.querySelector('.ride-ticket [data-picker-summary=seats]').textContent==='4','ticket missed the seats');
+ const target=document.querySelector('#results-section'), xhr={};
+ document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest",{detail:{xhr,elt:document.getElementById("calculate-btn")}}));
  target.innerHTML=ROUTE_HTML;
  target.querySelector('.results-body').insertAdjacentHTML('afterbegin','<div style="height:20000px">Long route list</div>');
+ fits('html,.ride-board,.route-card,.car-heading,.route-footer,.stop-item,.ride-toolbar');
+ check(!document.getElementById('event-form').getClientRects().length,'form still visible after calculation');
  const date=target.querySelector('[name="event_date"]'), notes=target.querySelector('[name="notes"]'), save=target.querySelector('button[type="submit"]');
- check(date.labels.length===1&&notes.labels.length===1,'save labels must identify their fields');
- check(Math.abs(date.getBoundingClientRect().height-notes.getBoundingClientRect().height)<1,'notes height differs from date');
- check(Math.abs(date.getBoundingClientRect().height-save.getBoundingClientRect().height)<1,'save height differs from date');
- document.body.dispatchEvent(new CustomEvent('htmx:afterSwap',{detail:{target}}));
+ document.body.dispatchEvent(new CustomEvent('htmx:afterSwap',{detail:{target,xhr}}));
  setTimeout(()=>{
   if(wide)check(scrollY===0,'document scrolled after calculate: '+scrollY);
+  target.querySelector('.route-card').scrollIntoView();
+  target.querySelector('.handoff-actions [data-session-action="save"]').click();
+  const panel=document.getElementById('save-event-panel');
+  check(panel.open && panel.getBoundingClientRect().width<=innerWidth,'save dialog did not fit');
   date.focus();
-  document.querySelector('#save-event-panel').scrollIntoView();
+  check(date.labels.length===1&&notes.labels.length===1,'save labels must identify their fields');
+  check(Math.abs(date.getBoundingClientRect().height-notes.getBoundingClientRect().height)<1,'notes height differs from date');
+  check(Math.abs(date.getBoundingClientRect().height-save.getBoundingClientRect().height)<1,'save height differs from date');
+  fits('#save-event-panel,.save-event-fields');
   if(wide) {check(scrollY===0,'document scrolled on focus/save: '+scrollY);check(document.querySelector('.results-scroll').scrollTop>0,'results did not scroll');check(document.querySelector('.appbar').getBoundingClientRect().top===0,'header offscreen');}
+  panel.close();
+  target.querySelector('.ride-back').click();
+  const back=document.getElementById('back-to-routes');
+  const previous=time.value;
+  time.value=previous==='17:45'?'18:00':'17:45';
+  time.dispatchEvent(new Event('change',{bubbles:true}));
+  check(back.textContent.includes('Discard changes'),'silent discard');
+  time.value=previous;
+  time.dispatchEvent(new Event('change',{bubbles:true}));
+  check(back.textContent.includes('Back to routes'),'unchanged edit treated as dirty');
+  back.click();
+  check(target.getClientRects().length>0,'return to routes failed');
   document.querySelector('#qa-result').textContent=errors.length?errors.join('; '):'PASS';
  },300);
 });</script>`

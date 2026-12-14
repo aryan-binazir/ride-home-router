@@ -7,6 +7,6 @@
     {{with .Vehicle}}<option value="{{.ID}}" data-capacity="{{.Capacity}}" selected>{{.Name}}</option>{{else}}<option value="" data-capacity="{{.Driver.VehicleCapacity}}" selected>Personal vehicle</option>{{end}}
   </select>
   <span class="van-assignment-current">{{with .Vehicle}}{{.Name}} · {{.Capacity}} {{pluralize .Capacity "seat"}}{{else}}Personal vehicle · {{.Driver.VehicleCapacity}} {{pluralize .Driver.VehicleCapacity "seat"}}{{end}}</span>
-  <button type="button" class="btn btn-sm btn-outline" hx-post="/api/v1/planner/vehicle-editor?driver_id={{.Driver.ID}}{{if .Shortage}}&amp;shortage=1{{end}}" hx-target="#route-editor" hx-include="{{if .Shortage}}#recalc-form .org-vehicle-select{{else}}#event-form .van-assignment-select{{end}}" onclick="event.stopPropagation()">Change vehicle</button>
+  <button type="button" class="btn btn-sm btn-outline" hx-disabled-elt="this" hx-post="/api/v1/planner/vehicle-editor?driver_id={{.Driver.ID}}{{if .Shortage}}&amp;shortage=1{{end}}" hx-target="#route-editor" hx-include="{{if .Shortage}}#recalc-form .org-vehicle-select{{else}}#event-form .van-assignment-select{{end}}" onclick="event.stopPropagation()">Change vehicle</button>
 </span>
 {{end}}
