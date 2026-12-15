@@ -6,7 +6,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, 'auth.js'), 'utf8');
 
 async function run({signedIn = false, status = 200, pathname = '/sign-in', configFails = false, responses = [], refreshToken = 'fresh-token', search = '', clerkFails = false, scriptFails = false, inlineConfig = false} = {}) {
-    const state = {heading: {hidden: true}, email: {hidden: true, textContent: ''}, message: {textContent: ''}, retry: {hidden: true, addEventListener: () => {}}, button: {hidden: true}, requests: []};
+    const state = {heading: {hidden: true}, email: {hidden: true, textContent: ''}, message: {textContent: ''}, retry: {hidden: true, addEventListener: () => {}}, button: {hidden: pathname === '/sign-in'}, requests: []};
     const clerk = {
         session: signedIn ? {getToken: async () => { state.refreshes = (state.refreshes || 0) + 1; return refreshToken; }} : null,
         user: signedIn ? {id: 'user_test', primaryEmailAddress: {emailAddress: 'ar@example.com'}} : null,
@@ -79,8 +79,14 @@ test('protected pages load Clerk for refresh and expose sign-out', async () => {
     assert.equal(state.ui, undefined);
     assert.equal(state.options, undefined);
     assert.deepEqual(state.requests, ['/auth/config']);
-    state.click();
+    await state.click();
     assert.equal(state.signOut.redirectUrl, '/sign-in');
+});
+test('app pages keep Sign out visible even when Clerk has no user or fails to load', async () => {
+    for (const options of [{}, {scriptFails: true}, {clerkFails: true}]) {
+        const state = await run({pathname: '/settings', ...options});
+        assert.equal(state.button.hidden, false);
+    }
 });
 test('Clerk configuration failure explains configuration failure and offers retry', async () => {
     const state = await run({configFails: true});

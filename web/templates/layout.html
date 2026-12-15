@@ -47,7 +47,7 @@
                 <a href="/history" {{if eq .ActivePage "history"}}class="active" aria-current="page"{{end}}>{{template "icon" "History"}} History</a>
                 <a href="/settings" {{if eq .ActivePage "settings"}}class="active" aria-current="page"{{end}} aria-label="Settings" title="Settings">{{template "icon" "Settings"}}<span>Settings</span></a>
                 {{end}}
-                <button type="button" class="btn btn-outline nav-sign-out" data-sign-out hidden>Sign out</button>
+                <button type="button" class="btn btn-outline nav-sign-out" data-sign-out>Sign out</button>
             </nav>
         </header>
 

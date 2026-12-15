@@ -120,12 +120,8 @@ window.addEventListener('load',()=>{
   }
  };
  const nav=document.getElementById('primary-navigation'),sheet=document.getElementById('nav-sheet');
- const signOut=nav.querySelector('[data-sign-out]'), settings=nav.querySelector('a[href="/settings"]');
- const settingsLeft=settings.getBoundingClientRect().left;
- check(!signOut.checkVisibility({visibilityProperty:true}),'sign out visible before authentication');
- signOut.hidden=false;
- check(settings.getBoundingClientRect().left===settingsLeft,'settings moved when sign out appeared');
- check(signOut.checkVisibility({visibilityProperty:true})===wide,'sign out visibility after authentication');
+ const signOut=nav.querySelector('[data-sign-out]');
+ check(!signOut.hidden && signOut.checkVisibility({visibilityProperty:true})===wide,'desktop sign out must render before authentication loads');
  const checkSheet=(button,links)=>{
   button.click();
   check(sheet.matches(':modal') && sheet.contains(document.activeElement),'navigation did not open modally');
