@@ -2666,8 +2666,6 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
 
 @media (min-width: 821px) {
   .appbar .nav { height: 100%; }
-  /* Reserve the button's width while authentication loads. */
-  .nav .nav-sign-out[hidden] { display: inline-flex; visibility: hidden; }
   .nav > a, .roster-menu summary { height: 100%; padding-inline: 4px; font-size: clamp(14px, 1.1vw, 17px); }
   .nav > a:hover, .roster-menu summary:hover { background: transparent; }
   .nav > a.active, .roster-menu:has(.active) summary {
@@ -2703,7 +2701,7 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   .app-shell { padding-bottom: var(--bottom-bar); }
   .appbar { display: contents; }
   .brand-link, .roster-menu summary svg:last-child, .nav-sign-out { display: none; }
-  .settings-sign-out:not([hidden]) { display: inline-flex; grid-column: 1 / -1; }
+  .settings-sign-out { display: inline-flex; grid-column: 1 / -1; }
   .ride-hero {
     background: var(--sky) url(../img/ride.svg) right max(-11vw, -52px) bottom / min(73vw, 355px) auto no-repeat;
     border-bottom: 1px solid var(--line);

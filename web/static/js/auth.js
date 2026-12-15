@@ -82,16 +82,25 @@
             document.head.appendChild(script);
         });
         const signIn = location.pathname === '/sign-in';
-        await Promise.all([
+        const ready = Promise.all([
             loadScript(config.scriptURL, config.publishableKey),
             signIn && loadScript(new URL('/npm/@clerk/ui@1/dist/ui.browser.js', config.scriptURL).href),
-        ]);
-        await window.Clerk.load(signIn ? {ui: {ClerkUI: window.__internal_ClerkUICtor}} : undefined);
-        document.querySelectorAll('[data-sign-out]').forEach(button => {
-            button.hidden = !window.Clerk.user;
-            button.addEventListener('click', () => window.Clerk.signOut({redirectUrl: '/sign-in'}));
+        ]).then(() => window.Clerk.load(signIn ? {ui: {ClerkUI: window.__internal_ClerkUICtor}} : undefined));
+        const signOutButtons = document.querySelectorAll('[data-sign-out]');
+        signOutButtons.forEach(button => {
+            button.addEventListener('click', async () => {
+                try {
+                    await ready;
+                    await window.Clerk.signOut({redirectUrl: '/sign-in'});
+                } catch (_) {
+                    if (signIn) showStatus('Could not sign out. Try again.');
+                    else showRecovery('Could not sign out.');
+                }
+            });
         });
+        await ready;
         if (!signIn) return;
+        signOutButtons.forEach(button => { button.hidden = !window.Clerk.user; });
         if (new URL(location.href).searchParams.get('denied') === '1') showDenied();
         if (window.Clerk.user) {
             const check = await fetch('/api/v1/settings', {cache: 'no-store'});
