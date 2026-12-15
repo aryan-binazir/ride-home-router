@@ -285,6 +285,37 @@ document.getElementById('evidence').textContent=JSON.stringify({pending,partialH
     assert.deepEqual(result, {pending:true,partialHidden:true,ready:true,cards:4,errors:[]});
 });
 
+test('Activity keeps the card and Sign out still while loading and refreshing empty history', {skip: !browser}, () => {
+    const settings = fs.readFileSync(path.join(__dirname, '../../templates/settings.html'), 'utf8');
+    const activity = settings.match(/<section id="activity"[\s\S]*?<\/section>/)[0].replace(' hidden', '').replace(/{{template "icon" "\w+"}}/, '<svg></svg>');
+    const signOut = settings.match(/<button [^>]*data-sign-out[^>]*>.*?<\/button>/)[0];
+    const empty = fs.readFileSync(path.join(__dirname, '../../templates/partials/route_activity.html'), 'utf8').match(/<p class="text-muted">.*?<\/p>/)[0];
+    const css = ['style', 'pages'].map(name => fs.readFileSync(path.join(__dirname, '../css', name + '.css'), 'utf8')).join('\n');
+    const result = run('<iframe></iframe>', [], `
+const frame=document.querySelector('iframe'), doc=frame.contentDocument;
+doc.body.className='standard-page';
+doc.body.innerHTML=${JSON.stringify('<style>'+css+'</style><div class="settings-layout"><div class="settings-nav"></div>'+activity+signOut+'</div>')};
+const spinner=doc.querySelector('#activity-loading'), days=doc.querySelector('#activity-days');
+const measure=()=>[doc.querySelector('#activity').getBoundingClientRect().height,doc.querySelector('.settings-sign-out').getBoundingClientRect().top];
+const layouts=[320,390,820,821,1440].map(width=>{
+    frame.width=width;
+    days.replaceChildren();
+    spinner.classList.add('htmx-request');
+    const pending=measure(), visible=spinner.checkVisibility({visibilityProperty:true});
+    days.innerHTML=${JSON.stringify(empty)};
+    spinner.classList.remove('htmx-request');
+    const loaded=measure();
+    spinner.classList.add('htmx-request');
+    return {width,visible,pending,loaded,refresh:measure()};
+});
+document.getElementById('evidence').textContent=JSON.stringify({layouts,errors});`);
+    for (const layout of result.layouts) {
+        assert.ok(layout.visible, JSON.stringify(layout));
+        assert.deepEqual(layout.pending, layout.loaded, JSON.stringify(layout));
+        assert.deepEqual(layout.refresh, layout.loaded, JSON.stringify(layout));
+    }
+});
+
 test('settings load failure keeps partial cards hidden and offers recovery', {skip: !browser}, () => {
     const result = run(`<script>document.documentElement.classList.add('settings-restoring');window.authFetch=async()=>({ok:false,status:503});</script><div id="google-key-slot"></div><div id="access-slot"></div>`, ['settings.js'], `
 for(let i=0;i<15;i++)await Promise.resolve();

@@ -71,9 +71,11 @@
         <div id="admins-slot"></div>
     </div>
     <section id="activity" class="card" hidden>
-        <h2>{{template "icon" "History"}} Route calculations</h2>
+        <h2>
+            {{template "icon" "History"}} Route calculations
+            <span class="loading htmx-indicator" id="activity-loading" role="status" aria-label="Loading activity"></span>
+        </h2>
         <p>Successful calculations, including unsaved plans. All times are Eastern.</p>
-        <span class="loading htmx-indicator" id="activity-loading" role="status" aria-label="Loading activity"></span>
         <div id="activity-days" aria-live="polite"></div>
     </section>
     {{end}}
