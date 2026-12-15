@@ -285,7 +285,23 @@ document.getElementById('evidence').textContent=JSON.stringify({pending,partialH
     assert.deepEqual(result, {pending:true,partialHidden:true,ready:true,cards:4,errors:[]});
 });
 
-test('Activity keeps the card and Sign out still while loading and refreshing empty history', {skip: !browser}, () => {
+test('loading indicators keep settings and record buttons in place', {skip: !browser}, () => {
+    const css = ['style', 'pages'].map(name => fs.readFileSync(path.join(__dirname, '../css', name + '.css'), 'utf8')).join('\n');
+    const result = run(`<style>${css}</style>
+<div class="settings-layout"><form id="settings-form"><div class="d-flex align-center gap-2"><button class="btn btn-primary">Save preferences</button><span class="loading htmx-indicator" id="settings-loading"></span></div></form></div>
+<dialog class="record-dialog" open><div class="d-flex align-center gap-2"><button class="btn btn-primary">Add driver</button><span class="loading htmx-indicator"></span></div>
+<div class="form-group form-group-actions"><button class="btn btn-primary">Update location</button><span class="loading htmx-indicator"></span></div></dialog>`, [], `
+const controls=[...document.querySelectorAll('button')];
+const measure=()=>controls.map(button=>button.getBoundingClientRect().toJSON());
+const before=measure();
+const indicators=[...document.querySelectorAll('.htmx-indicator')];
+for(const indicator of indicators)indicator.classList.add('htmx-request');
+document.getElementById('evidence').textContent=JSON.stringify({before,during:measure(),visible:indicators.every(el=>el.offsetWidth>0),errors});`);
+    assert.ok(result.visible);
+    assert.deepEqual(result.during, result.before);
+});
+
+test('Activity keeps Sign out still for empty history and a first calculation', {skip: !browser}, () => {
     const settings = fs.readFileSync(path.join(__dirname, '../../templates/settings.html'), 'utf8');
     const activity = settings.match(/<section id="activity"[\s\S]*?<\/section>/)[0].replace(' hidden', '').replace(/{{template "icon" "\w+"}}/, '<svg></svg>');
     const signOut = settings.match(/<button [^>]*data-sign-out[^>]*>.*?<\/button>/)[0];
@@ -306,13 +322,17 @@ const layouts=[320,390,820,821,1440].map(width=>{
     spinner.classList.remove('htmx-request');
     const loaded=measure();
     spinner.classList.add('htmx-request');
-    return {width,visible,pending,loaded,refresh:measure()};
+    const refresh=measure();
+    spinner.classList.remove('htmx-request');
+    days.innerHTML='<details class="calculation-day" open><summary><span class="date-stamp">Dec<strong>14</strong></span><span class="calculation-date"><strong>Today</strong>December 14, 2026</span><span class="calculation-count">1 calculation</span></summary><div class="calculation-times"><time>3:00 PM</time></div></details>';
+    return {width,visible,pending,loaded,refresh,withActivity:measure()};
 });
 document.getElementById('evidence').textContent=JSON.stringify({layouts,errors});`);
     for (const layout of result.layouts) {
         assert.ok(layout.visible, JSON.stringify(layout));
         assert.deepEqual(layout.pending, layout.loaded, JSON.stringify(layout));
         assert.deepEqual(layout.refresh, layout.loaded, JSON.stringify(layout));
+        if (layout.width <= 820) assert.deepEqual(layout.withActivity, layout.loaded, JSON.stringify(layout));
     }
 });
 

@@ -1346,10 +1346,11 @@
             saved: '[data-session-action="edit"], [data-session-action="feedback"], [data-session-action="save"]',
         };
 
-        function setPlanStateBanner(container, message) {
+        function setPlanStateBanner(container, message, pending) {
             const banner = container.querySelector('.planner-plan-state-banner');
             if (!banner) return;
 
+            banner.classList.toggle('is-pending', pending);
             banner.textContent = message || '';
             banner.hidden = !message;
         }
@@ -1378,16 +1379,17 @@
             const pendingEdits = routeSessionOrchestrator.hasPending();
             const editPlanButton = container.querySelector('.ride-back');
             if (editPlanButton) editPlanButton.disabled = pendingEdits;
-            const message = routeSessionOrchestrator.requiresReload() ? UNCERTAIN_ROUTE_MESSAGE
+            const requiresReload = routeSessionOrchestrator.requiresReload();
+            const message = requiresReload ? UNCERTAIN_ROUTE_MESSAGE
                 : pendingEdits ? 'Updating routes. Copy, preview and save will be available in a moment.' : PLAN_STATE_MESSAGES[status] || '';
             let lockedActions = PLAN_STATE_LOCKS[status] || '';
             if (pendingEdits) {
                 lockedActions = [lockedActions, '[data-session-action="copy"], [data-session-action="preview"], [data-session-action="save"]'].filter(Boolean).join(', ');
             }
-            if (routeSessionOrchestrator.requiresReload()) {
+            if (requiresReload) {
                 lockedActions = '[data-session-action]';
             }
-            setPlanStateBanner(container, message);
+            setPlanStateBanner(container, message, pendingEdits && !requiresReload);
             setSessionActionsLocked(container, lockedActions, message);
         }
 

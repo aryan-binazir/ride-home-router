@@ -2,14 +2,14 @@
   font-family: Geist;
   src: url(../fonts/geist.woff2) format("woff2");
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
 }
 
 @font-face {
   font-family: Bricolage;
   src: url(../fonts/bricolage-grotesque.woff2) format("woff2");
   font-weight: 200 800;
-  font-display: swap;
+  font-display: optional;
 }
 
 :root {
@@ -2179,6 +2179,19 @@ tfoot td {
 .htmx-request .htmx-indicator,
 .htmx-request.htmx-indicator {
   display: inline-flex;
+}
+
+.record-dialog :has(> .loading.htmx-indicator),
+.save-event-fields {
+  position: relative;
+}
+
+.record-dialog .loading.htmx-indicator,
+#save-loading {
+  position: absolute;
+  right: 15px;
+  bottom: 15px;
+  pointer-events: none;
 }
 
 @keyframes spin {

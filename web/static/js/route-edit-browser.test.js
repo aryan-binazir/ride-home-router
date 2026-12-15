@@ -15,7 +15,8 @@ for (const width of [390, 1440]) {
             const file = path.join(directory, 'fixture.html');
             const assets = ['event-planner.js', 'editors.js'].map(name =>
                 `<script>${fs.readFileSync(path.join(__dirname, name), 'utf8')}</script>`).join('');
-            fs.writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fs.readFileSync(path.join(__dirname, "../css/style.css"), "utf8")}</style></head><body>
+            fs.writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fs.readFileSync(path.join(__dirname, "../css/style.css"), "utf8")}
+${fs.readFileSync(path.join(__dirname, "../css/planner.css"), "utf8")}</style></head><body>
 <form id="event-form"><select name="activity_location_id"><option value="7" selected>School</option></select>
 <input type="checkbox" class="participant-checkbox" value="1" checked><input type="checkbox" class="driver-checkbox" value="10" data-capacity="4" checked>
 <input type="radio" name="mode" value="dropoff" checked><input id="route-time" name="route_time" value="15:30"><button id="calculate-btn" type="button">Calculate</button></form>
@@ -46,8 +47,11 @@ addEventListener('DOMContentLoaded',async()=>{
  const saved=[];document.addEventListener('submit',e=>{if(e.target.getAttribute('hx-post')==='/api/v1/events'){saved.push(new FormData(e.target));e.preventDefault();}});
  try {
  await tick();calculate('a');
+ const copyTop=copy().getBoundingClientRect().top;
  save().elements.event_date.value='2026-10-04';save().elements.event_date.dispatchEvent(new Event('input',{bubbles:true}));save().elements.notes.value='Bring snacks';
  await moveParticipant(1,0,1);const reset=resetRoutes();await until(()=>requests.length===1);await moveParticipant(2,1,0);save().dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+ check(document.querySelector('.planner-plan-state-banner').offsetHeight>0,'pending status visible');
+ check(copy().getBoundingClientRect().top===copyTop,'pending status moved the toolbar');
  check(copy().disabled&&document.querySelector('[data-session-action="preview"]').disabled,'handoffs lock');check(await copyAllRoutes()===false,'pending copy rejected');check(previewRoute(document.querySelector('[data-session-action="preview"]'))===false,'pending preview rejected');
  respond(0,routes('a'));await until(()=>requests.length===2);check(requests[1].url.includes('/reset?'),'reset follows move');respond(1,routes('a'));await reset;await until(()=>requests.length===3);check(saved.length===0,'Save waits for last move');respond(2,routes('a'));await until(()=>saved.length===1);
  check(saved[0].get('event_date')==='2026-10-04'&&saved[0].get('notes')==='Bring snacks','Save retains fields');check(!copy().disabled,'handoffs unlock');
@@ -75,6 +79,7 @@ addEventListener('DOMContentLoaded',async()=>{
  save().dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));await tick();check(saved.length===1,'unknown commit blocks Save submit');
  check(document.querySelector('#toast-container').textContent.includes('Reload the page'),'reload required feedback');
  check(document.querySelector('.planner-plan-state-banner').textContent.includes('Reload the page')&&save().querySelector('button').title.includes('Reload the page'),'lasting reload guidance');
+ check(getComputedStyle(document.querySelector('.planner-plan-state-banner')).position==='static','reload warning stays in flow');
  check([...document.querySelectorAll('[data-session-action=edit]')].every(button=>button.disabled),'uncertain edits visibly disabled');
  calculate('c');await tick();check(!copy().disabled,'new session unlocks handoffs');
  document.getElementById('evidence').textContent=JSON.stringify({width:innerWidth,requests:requests.length,saves:saved.length,errors});

@@ -54,6 +54,8 @@ func TestPlannerBrowserContainment(t *testing.T) {
 		})
 		results.Timings = append(results.Timings, RouteTiming{Status: "missing_key", Message: "Timings need the Google Maps key. Ask an administrator."})
 	}
+	results.Timings[0] = RouteTiming{Status: timingStale, Message: messageTimingsStale}
+	results.Timings[1] = RouteTiming{Status: timingMeasured, Route: &results.Routes[1]}
 	if err := renderer.Render(&routePage, "route_results", results); err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +216,10 @@ window.addEventListener('load',()=>{
  target.querySelector('.results-body').insertAdjacentHTML('afterbegin','<div style="height:20000px">Long route list</div>');
  fits('html,.ride-board,.route-card,.car-heading,.route-footer,.stop-item,.ride-toolbar');
  const cards=[...target.querySelectorAll('.route-card')];
+ const timings=cards[0].querySelector('.route-timings');
+ const stopsTop=cards[0].querySelector('.ride-stops').offsetTop;
+ timings.replaceChildren(cards[1].querySelector('.leg-distances').cloneNode(true));
+ check(cards[0].querySelector('.ride-stops').offsetTop===stopsTop,'timings refresh moved the stops');
  if(innerWidth>=1700)check(cards.every(card=>card.offsetTop===cards[0].offsetTop),'four routes no longer fit in a row');
  if(innerWidth>=790) {
   const actions=cards[0].querySelectorAll('.route-footer button');
@@ -231,6 +237,10 @@ window.addEventListener('load',()=>{
   target.querySelector('.handoff-actions [data-session-action="save"]').click();
   const panel=document.getElementById('save-event-panel');
   check(panel.open && panel.getBoundingClientRect().width<=innerWidth,'save dialog did not fit');
+  const spinner=panel.querySelector('#save-loading'), saveTop=save.getBoundingClientRect().top;
+  spinner.classList.add('htmx-request');
+  check(spinner.offsetWidth && save.getBoundingClientRect().top===saveTop,'save indicator moved the dialog');
+  spinner.classList.remove('htmx-request');
   date.focus();
   check(date.labels.length===1&&notes.labels.length===1,'save labels must identify their fields');
   check(Math.abs(date.getBoundingClientRect().height-notes.getBoundingClientRect().height)<1,'notes height differs from date');

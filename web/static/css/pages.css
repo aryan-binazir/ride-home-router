@@ -200,6 +200,9 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 .settings-layout :is(.form-group,.access-approval-form) { margin-top: 1.5em; }
 .settings-layout .checkbox-label { min-height: 44px; }
 .settings-layout .btn-primary { margin-left: auto; }
+#settings-form .btn-primary { margin-left: 0; }
+#settings-loading { order: -1; }
+#settings-form :has(> #settings-loading) { justify-content: flex-end; }
 
 #activity > p { display: block; margin: 12px 0 20px; }
 #activity-loading { display: inline-flex; flex: none; margin-left: auto; }
@@ -239,6 +242,8 @@ body:has(.record-dialog[open]) { overflow: hidden; }
   .standard-page .settings-layout { grid-template-columns: minmax(0,1fr); }
   .settings-nav { display: flex; padding: 5px; }
   .settings-nav .btn { flex: 1; justify-content: center; }
+  /* Leave room for a day of activity above the mobile Sign out button. */
+  #activity-days { min-height: 8.5em; }
   .event-toggle-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .event-chevron { margin-left: auto; }
   .event-meta,.event-notes { margin-left: 0; font-size: .93em; }
