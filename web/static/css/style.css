@@ -116,6 +116,18 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* iOS Home Screen samples a fixed box taller than 10px for the status bar.
+   Clip its background to empty text so the header underneath stays visible. */
+.ios-status-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: 11px;
+  background-color: var(--bg);
+  background-clip: text;
+  pointer-events: none;
+}
+
 button,
 input,
 select,
