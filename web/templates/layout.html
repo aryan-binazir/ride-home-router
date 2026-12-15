@@ -25,6 +25,12 @@
     {{if eq .ActivePage "home"}}<link rel="stylesheet" href="{{asset "css/planner.css"}}">{{else}}<link rel="stylesheet" href="{{asset "css/pages.css"}}">{{end}}
 </head>
 <body class="{{if eq .ActivePage "home"}}planner-page{{else}}standard-page{{end}}">
+    <div class="ios-status-bar" hidden aria-hidden="true"></div>
+    <script>
+        if (navigator.standalone === true && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+            document.querySelector('.ios-status-bar').hidden = false;
+        }
+    </script>
     {{template "icons"}}
     <div class="app-shell">
         <header class="appbar">

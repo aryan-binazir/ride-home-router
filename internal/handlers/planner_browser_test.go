@@ -85,6 +85,14 @@ func TestPlannerBrowserContainment(t *testing.T) {
 window.addEventListener('load',()=>{
  const errors=[]; const check=(ok,msg)=>{if(!ok)errors.push(msg)};
  const wide=innerWidth>=821;
+ const strip=document.querySelector('.ios-status-bar');
+ if (navigator.standalone && /iPhone/.test(navigator.userAgent)) {
+  check(strip?.offsetHeight===11 && strip.offsetWidth===innerWidth && strip.getBoundingClientRect().top===0,'missing iOS status bar strip');
+  if (strip) {
+   const style=getComputedStyle(strip);
+   check(style.position==='fixed' && style.backgroundClip==='text' && !strip.textContent && style.pointerEvents==='none','status bar strip must be invisible and non-interactive');
+  }
+ } else check(!strip?.offsetHeight,'status bar strip visible outside iOS standalone');
 
  const time=document.getElementById('route-time');
  const mode=document.querySelector('.route-options .radio-group');
@@ -266,8 +274,15 @@ window.addEventListener('load',()=>{
  },300);
 });</script>`
 			script = strings.Replace(script, "ROUTE_HTML", string(routeJSON), 1)
+			fixture := html
+			if size[0] == 390 || size[0] == 320 {
+				fixture = strings.Replace(html, "<head>", fmt.Sprintf(`<head><script>
+Object.defineProperties(navigator, {userAgent: {value: 'iPhone'}, standalone: {value: %t}});
+</script>`, size[0] == 390), 1)
+			}
+			end := strings.LastIndex(fixture, "</body>")
 			file := filepath.Join(dir, "fixture.html")
-			if err := os.WriteFile(file, []byte(html[:strings.LastIndex(html, "</body>")]+script+html[strings.LastIndex(html, "</body>"):]), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(fixture[:end]+script+fixture[end:]), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			out := runBrowserCDP(t, browser, file, fmt.Sprint(size[0]), fmt.Sprint(size[1]), "#qa-result")
