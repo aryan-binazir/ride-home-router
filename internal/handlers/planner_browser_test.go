@@ -198,6 +198,9 @@ window.addEventListener('load',()=>{
  const target=document.querySelector('#results-section'), xhr={};
  document.body.dispatchEvent(new CustomEvent("htmx:beforeRequest",{detail:{xhr,elt:document.getElementById("calculate-btn")}}));
  target.innerHTML=ROUTE_HTML;
+ const routeHeader=target.querySelector('.ride-hero');
+ check((getComputedStyle(routeHeader).backgroundImage!=='none')===!wide,'route banner must be mobile only');
+ check(routeHeader.querySelector('.ride-back').offsetHeight && routeHeader.querySelector('time').offsetHeight,'missing route controls or time');
  const menu=target.querySelector('.results-menu');
  if(wide)check(!menu.offsetWidth && nav.offsetHeight,'desktop results navigation changed');
  else{
