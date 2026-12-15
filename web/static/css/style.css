@@ -1411,35 +1411,11 @@ input[type="date"]:focus {
 }
 
 .ride-width { margin-inline: var(--gutter); min-width: 0; }
-.ride-hero {
-  background: var(--sky) url(../img/ride.svg) right bottom / min(58vw, 1680px) auto no-repeat;
-  border-bottom: 1px solid var(--line);
-}
-.ride-hero .ride-width {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  justify-content: center;
-  min-height: clamp(156px, 14.1vw, 410px);
-  padding-block: 16px;
-}
-.ride-hero h1 {
-  font-size: clamp(36px, 4.35vw, 84px);
-  letter-spacing: -.052em;
-  font-variation-settings: "opsz" 60;
-  font-weight: 770;
-  font-variant-ligatures: none;
-  outline: none;
-}
-.ride-hero p {
-  margin: 1em 0 0;
-  font-size: 1.05em;
-  font-weight: 550;
-  max-width: 43%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 24px;
-  overflow-wrap: anywhere;
+@media (min-width: 821px) {
+  /* Preserve the page heading for assistive technology and planner focus. */
+  .ride-hero h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ride-hero p { display: none; }
+  .standard-page .app-main { padding-top: clamp(16px, 2.2vw, 44px); }
 }
 .ride-hero p span { display: flex; gap: 6px; align-items: center; }
 .panel,
@@ -2726,12 +2702,39 @@ button.htmx-request, form.htmx-request button[type="submit"] { opacity: .6; curs
   .brand-link, .roster-menu summary svg:last-child, .nav-sign-out { display: none; }
   .settings-sign-out:not([hidden]) { display: inline-flex; grid-column: 1 / -1; }
   .ride-hero {
-    background-size: min(73vw, 355px) auto;
-    background-position: right max(-11vw, -52px) bottom;
+    background: var(--sky) url(../img/ride.svg) right max(-11vw, -52px) bottom / min(73vw, 355px) auto no-repeat;
+    border-bottom: 1px solid var(--line);
   }
-  .ride-hero .ride-width { min-height: 87px; padding-block: 9px; }
-  .ride-hero h1 { font-size: clamp(24px, 7.2vw, 30px); max-width: 54%; text-wrap: balance; }
-  .ride-hero p { font-size: 13px; line-height: 1.27; margin-top: 4px; max-width: 44%; text-wrap: balance; }
+  .ride-hero .ride-width {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    justify-content: center;
+    min-height: 87px;
+    padding-block: 9px;
+  }
+  .ride-hero h1 {
+    font-size: clamp(24px, 7.2vw, 30px);
+    letter-spacing: -.052em;
+    font-variation-settings: "opsz" 60;
+    font-weight: 770;
+    font-variant-ligatures: none;
+    outline: none;
+    max-width: 54%;
+    text-wrap: balance;
+  }
+  .ride-hero p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.27;
+    font-weight: 550;
+    max-width: 44%;
+    text-wrap: balance;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    overflow-wrap: anywhere;
+  }
 
   .appbar .nav {
     position: fixed;

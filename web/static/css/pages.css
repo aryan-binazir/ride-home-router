@@ -2,9 +2,6 @@
   --inset: clamp(16px, 1.85vw, 36px);
   --space: clamp(12px, 1vw, 20px);
 }
-.standard-page .ride-hero {
-  margin: 0 calc(-1 * var(--gutter)) clamp(16px, 2.2vw, 44px);
-}
 .standard-page :is(h1,h2,h3,.catalog-item strong,.event-date,.date-stamp strong) {
   font-family: var(--display);
   line-height: 1.1;
@@ -221,6 +218,7 @@ body:has(.record-dialog[open]) { overflow: hidden; }
 .calculation-day:last-child .calculation-times { margin-bottom: 0; }
 
 @media(max-width: 820px) {
+  .standard-page .ride-hero { margin: 0 calc(-1 * var(--gutter)) clamp(16px, 2.2vw, 44px); }
   .standard-page .panel-header:has(.roster-tabs) { flex-direction: column-reverse; padding-bottom: 12px; }
   .page-actions .btn { flex: auto; }
   .standard-page .roster-tabs { align-self: stretch; }
