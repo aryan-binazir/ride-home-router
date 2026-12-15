@@ -315,6 +315,13 @@
   .ride-board > .route-card:nth-of-type(odd):last-of-type { grid-column: 1 / -1; }
   .ride-board > .route-card:nth-of-type(odd):last-of-type .ride-stops { max-width: 640px; margin: auto; }
 }
+@media (min-width: 821px) {
+  #event-form .ride-hero, #event-form .ride-hero .ride-width { display: contents; }
+  #event-form .ride-hero p { display: none; }
+  /* Keep the heading available for focus when returning from routes. */
+  #event-form h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #back-to-routes { margin: 12px var(--gutter) 0; }
+}
 @media (min-width: 821px) and (max-height: 820px) {
   .ride-hero .ride-width { min-height: 145px; padding-block: 10px; }
   .ride-hero { background-size: min(55vw, 600px) auto; }
