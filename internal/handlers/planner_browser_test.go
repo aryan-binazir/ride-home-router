@@ -132,11 +132,13 @@ window.addEventListener('load',()=>{
  };
  const roster=['/participants','/drivers','/labels','/activity-locations','/vans'];
  const disclosure=nav.querySelector('.roster-menu'),tab=disclosure.querySelector('summary');
+ const banner=document.querySelector('#event-form .ride-hero');
  if(wide){
   check(nav.offsetHeight && nav.getBoundingClientRect().top===0,'desktop navigation moved');
+  check(document.querySelector('.ride-grid').getBoundingClientRect().top===document.querySelector('.appbar').getBoundingClientRect().bottom,'desktop banner still takes space');
   tab.click();
   check(nav.querySelector('.roster-menu a').offsetWidth,'desktop roster did not open');
-  document.querySelector('h1').click();
+  document.querySelector('.ride-panel h2').click();
   check(!nav.querySelector('details').open,'desktop roster stayed open');
  }else{
   const bar=nav.getBoundingClientRect();
@@ -145,7 +147,7 @@ window.addEventListener('load',()=>{
   check(parseFloat(getComputedStyle(document.querySelector('.app-shell')).paddingBottom)>=innerHeight-bar.top,'page does not reserve space for tabs');
   const tabs=[...nav.children].filter(el=>el.offsetWidth);
   check(tabs.length===4 && tabs.every(el=>el.offsetWidth>=44 && el.offsetHeight>=44),'expected four tappable tabs');
-  check(document.querySelector('.ride-hero').offsetHeight<=96,'planner header too tall');
+  check(banner.offsetHeight>0 && banner.offsetHeight<=96,'mobile planner banner missing or too tall');
   tab.click();
   const popup=disclosure.querySelector('div').getBoundingClientRect();
   check(disclosure.open && popup.top>=0 && popup.bottom<bar.top && popup.left>=0 && popup.right<=innerWidth,'roster must fit above tabs');
@@ -235,6 +237,7 @@ window.addEventListener('load',()=>{
   target.querySelector('.ride-back').click();
   if(!wide)check(nav.offsetHeight && !menu.offsetHeight,'edit plan did not restore tabs');
   const back=document.getElementById('back-to-routes');
+  check(back.offsetHeight>0 && document.activeElement===banner.querySelector('h1'),'edit plan lost back button or heading focus');
   const previous=time.value;
   time.value=previous==='17:45'?'18:00':'17:45';
   time.dispatchEvent(new Event('change',{bubbles:true}));
