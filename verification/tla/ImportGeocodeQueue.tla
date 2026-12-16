@@ -29,8 +29,8 @@
 (*   outside the provider, a live holder completes before expiry.          *)
 (* - An expired but not yet cleaned-up session is "gone": Claim and Finish *)
 (*   both require expires_at > clock_timestamp(), and commit's Transact    *)
-(*   finds no row. CleanupWorkflows deletes it later; the cascade changes  *)
-(*   nothing the model observes.                                           *)
+(*   finds no row. PurgeExpiredMapData deletes it later. Until then,      *)
+(*   RowsByIndices can still read its rows, but Finish cannot write.      *)
 (* - attempts saturate at MaxGeocodeRounds + 1: processJob only compares   *)
 (*   job.Attempts using <= and < MaxGeocodeRounds.                         *)
 (* - The provider throttle (provider_throttles.next_at) only delays Claim. *)
@@ -217,11 +217,12 @@ ProviderCrashes(w) ==
     /\ UNCHANGED <<session, done, token, leaseLive, attempts, geocode, selected,
                    crashes, ghostVars>>
 
-\* RowsByIndices, outside any transaction and without a lock. Missing rows
-\* (session committed or deleted) -> ErrNotFound; the deferred Release runs.
+\* RowsByIndices checks only session_id and row_index. "gone" covers
+\* both expiry before purge (rows readable) and deletion (ErrNotFound).
 ReadRows(w) ==
     /\ pc[w] = "read"
-    /\ IF Live
+    /\ \E retained \in BOOLEAN:
+       IF Live \/ (session = "gone" /\ retained)
        THEN /\ Goto(w, "finish")
             /\ seenSelected' = [seenSelected EXCEPT ![w] =
                    [r \in Rows |-> IF r \in JobRows[job[w]] THEN selected[r] ELSE TRUE]]
@@ -261,22 +262,23 @@ Finish(w) ==
             /\ finishes' = [finishes EXCEPT ![j] = IF @ < 2 THEN @ + 1 ELSE 2]
             /\ IF GuardFinishIsOneTransaction
                THEN /\ WriteResult(w, j)
-                    /\ Goto(w, "release")
-               ELSE /\ UNCHANGED <<geocode, selected>>
+                    \* processJob sets finished and skips deferred Release.
+                    /\ Idle(w)
+               ELSE /\ UNCHANGED <<geocode, selected, job, round, failed, seenSelected>>
                     /\ Goto(w, "writeRows")
        ELSE /\ Goto(w, "release")
             /\ UNCHANGED <<done, token, leaseLive, finishes, geocode, selected,
+                          job, round, failed, seenSelected,
                           finishAuthorityOK, closedWritesOK>>
-    /\ UNCHANGED <<session, attempts, crashes, job, round, failed, seenSelected,
+    /\ UNCHANGED <<session, attempts, crashes,
                    choice, rounds, committedPending>>
 
 \* Mutation only: not in the code.
 WriteRows(w) ==
     /\ pc[w] = "writeRows"
     /\ IF Live THEN WriteResult(w, job[w]) ELSE UNCHANGED <<geocode, selected>>
-    /\ Goto(w, "release")
-    /\ UNCHANGED <<session, done, token, leaseLive, attempts, crashes, job, round,
-                   failed, seenSelected, ghostVars>>
+    /\ Idle(w)
+    /\ UNCHANGED <<session, done, token, leaseLive, attempts, crashes, ghostVars>>
 
 \* importJobRepository.Release, deferred by processJob on every return except
 \* after a successful Finish, where it would change nothing (done, no token):
@@ -345,7 +347,7 @@ Commit ==
                    workerVars, choice, rounds, finishes, finishAuthorityOK, closedWritesOK>>
 
 \* CancelContext (Delete WHERE NOT consumed, cascading to rows and jobs), or
-\* the sliding TTL running out (the importer defaults to 30 minutes).
+\* expiry at the earlier of the 30-minute idle TTL and 24-hour retention cap.
 Abandon ==
     /\ Live
     /\ session' = "gone"
@@ -370,10 +372,10 @@ Next ==
     \/ Commit
     \/ Abandon
 
-\* ASSUMPTIONS: every worker keeps taking steps (the 250ms poll and the wake
-\* channel), time keeps passing, and the throttle reopens. A crash is a
-\* restart, so some worker always runs. Crashes, stalls, selections, commit
-\* and abandonment get no fairness: they may happen or not, forever.
+\* ASSUMPTIONS: every worker keeps taking steps (immediate poll on success,
+\* 250ms on failure, idle backoff up to 30s or wake). Time advances and the
+\* throttle reopens. Workers restart after crashes. Crashes, stalls,
+\* selections, commit and abandonment get no fairness.
 Fairness ==
     /\ \A w \in Workers: WF_vars(WorkerStep(w))
     /\ \A j \in Jobs: WF_vars(LeaseExpires(j))
