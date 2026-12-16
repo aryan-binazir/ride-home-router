@@ -266,5 +266,75 @@
     "run": "^TestImportGeocodeModelExpiredWorkflowCannotFinish$",
     "test": "TestImportGeocodeModelExpiredWorkflowCannotFinish",
     "diagnostic": "expired workflow accepted Finish"
+  },
+  {
+    "name": "release-after-finish",
+    "source": "internal/importer/persistent.go",
+    "replace": [
+      [
+        "finished = err == nil",
+        "finished = false"
+      ]
+    ],
+    "package": "./internal/importer",
+    "run": "^TestPersistentWorkerClaimsNextJobWithoutPauseOrReleaseAfterFinish$",
+    "test": "TestPersistentWorkerClaimsNextJobWithoutPauseOrReleaseAfterFinish",
+    "diagnostic": "releases after successful finishes = 3, want 0"
+  },
+  {
+    "name": "stage-job-rows",
+    "source": "internal/postgres/import_jobs.go",
+    "replace": [
+      [
+        "Rows: job.Rows",
+        "Rows: jobs[0].Rows"
+      ]
+    ],
+    "package": "./internal/postgres",
+    "run": "^TestStageImportPreservesJobAddressesAndRowIndices$",
+    "test": "TestStageImportPreservesJobAddressesAndRowIndices",
+    "diagnostic": "staged job ="
+  },
+  {
+    "name": "event-stop-route",
+    "source": "internal/postgres/events.go",
+    "replace": [
+      [
+        "append(stopRouteIDs, routeIDs[i])",
+        "append(stopRouteIDs, routeIDs[(i+1)%len(routeIDs)])"
+      ]
+    ],
+    "package": "./internal/postgres",
+    "run": "^TestEventRepositoryKeepsEveryStopOnItsOwnRoute$",
+    "test": "TestEventRepositoryKeepsEveryStopOnItsOwnRoute",
+    "diagnostic": "route 0 ="
+  },
+  {
+    "name": "retention-read",
+    "source": "internal/postgres/workflows.go",
+    "replace": [
+      [
+        "LEAST(retain_until,clock_timestamp()+$3*interval '1 second')",
+        "clock_timestamp()+$3*interval '1 second'"
+      ]
+    ],
+    "package": "./internal/postgres",
+    "run": "^TestMapDataWorkflowRetentionCannotSlide$",
+    "test": "TestMapDataWorkflowRetentionCannotSlide",
+    "diagnostic": "route read extended lifetime"
+  },
+  {
+    "name": "retention-edit",
+    "source": "internal/postgres/workflows.go",
+    "replace": [
+      [
+        "LEAST(retain_until,clock_timestamp()+$5*interval '1 second')",
+        "clock_timestamp()+$5*interval '1 second'"
+      ]
+    ],
+    "package": "./internal/postgres",
+    "run": "^TestMapDataWorkflowRetentionCannotSlide$",
+    "test": "TestMapDataWorkflowRetentionCannotSlide",
+    "diagnostic": "route edit extended lifetime"
   }
 ]

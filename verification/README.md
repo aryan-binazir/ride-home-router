@@ -42,13 +42,17 @@ Each run retains logs and `receipt.json` under `_scratch/tla/run-*`, including h
 
 ## Model coverage
 
-Sync commit: `c38758d0b4a31274e55063b15b9d78329d7c4cbd` (merged #138, extending #137). Product code is unchanged by this verification change.
+Sync commit: `ff3ea36f8eb18adbe303b8a5082a303656af425e`.
 
 | Model | Code and guarantees | Bounds and exclusions |
 |---|---|---|
 | `ImportGeocodeQueue` | `postgres/import_jobs.go`, `importer/persistent.go`, selection writes and `postgres/workflows.go`: current token/live lease at Finish, one result per job, bounded provider rounds, selection preservation, no write after closure, completed jobs have resolved rows, commit rejects pending rows. | Two synchronous workers, two jobs/three rows, one selectable row, three provider rounds, one outside-provider crash; unbounded provider crashes and stalls. Safety allows lease expiry in every phase. Fixed staged jobs, no provider billing, remapping, arrivals or roster-membership proof. |
-| `RouteSessionSave` | `routesession/persistent.go`, `postgres/workflows.go`, event writes and unique index: CAS preserves commit-ordered edits, saved snapshot matches those edits, no edit after consumption, one historical event, an Event always has a consumed session. SQL replays separately check failed-save rollback. | Two edits, one reset, two saves; deletion/discard and one failed save per request. Abstract route-edit payload, no reviewer-note or browser-delivery model. The permissive callback contract differs from the handler, whose cleared payload fails validation for missing routes. |
+| `RouteSessionSave` | `routesession/persistent.go`, `postgres/workflows.go`, event writes and unique index: CAS preserves commit-ordered edits, saved snapshot matches those edits, no edit after consumption, one historical event, an Event requires consumption at creation. SQL replays separately check failed-save rollback. | Two edits, one reset, two saves; deletion/discard and one failed save per request. Abstract route-edit payload, no reviewer-note or browser-delivery model. The permissive callback contract differs from the handler, whose cleared payload fails validation for missing routes. |
 | `WorkflowCapacity` | `postgres/workflows.go:Create`: advisory lock spans count/eviction/insert, committed capacity bounded, failed insertion cannot evict, only same kind evicted, eviction skips older inactive routes. | One schema, two kinds with capacity two, three creates, fixed expiry ordering, initial consumed/expired rows and one slot release. No arbitrary MVCC proof, advisory-hash collisions, row-lock contention, moving expiry order or liveness. Real SQL tests use the actual limits of 4 and 256. |
+
+The queue returns directly to polling after a successful Finish. Expiry includes the 24-hour retention cap. The SQL replays distinguish readable rows before purge from missing rows afterward. Workflow expiry, purge and capacity eviction do not undo historical consumption.
+
+The bounded Go checks cover 48 small plans (1–4 riders, 1–3 drivers, shared or separate addresses, both modes), 209 seeded rosters in both modes and 1,458 two-move sequences (three riders, three drivers, 27 commands, both modes). Worker timing and identity expiry use virtual clocks. See [the mapping](model-mapping.md) for their assumptions and the SQL controls.
 
 Finish authorization is linearized at its SQL authority checks. The model does not promise that a lease or TTL remains live until the eventual transaction commit.
 

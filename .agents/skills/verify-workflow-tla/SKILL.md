@@ -5,15 +5,16 @@ description: Verify durable import jobs, route-session edits/saves and workflow 
 
 # Verify durable workflows
 
-Read `verification/README.md` for the promises, harm, bounds and commands. When coverage changes, read `verification/model-mapping.md` for code-to-action mappings, guard pins, redundant guards and control syntax. Sync commit: `c38758d0b4a31274e55063b15b9d78329d7c4cbd`, merged #138. Move it forward only after confirming the models describe the new code.
+Read `verification/README.md` for the promises, harm, bounds and commands. When coverage changes, read `verification/model-mapping.md` for code-to-action mappings, guard pins, redundant guards and control syntax. Sync commit: `ff3ea36f8eb18adbe303b8a5082a303656af425e`. Move it forward only after confirming the models describe the new code.
 
 ## Check whether coverage changed
 
 ```sh
-git diff c38758d0b4a31274e55063b15b9d78329d7c4cbd -- internal/postgres/import_jobs.go internal/postgres/workflows.go internal/postgres/workflow_writes.go internal/postgres/events.go internal/importer/persistent.go internal/importer/store.go internal/importer/selection_patch.go internal/routesession/persistent.go internal/routesession/store.go internal/handlers/events.go internal/access/access.go internal/routing/balanced_router.go internal/postgres/provider_throttle.go migrations/
+git diff ff3ea36f8eb18adbe303b8a5082a303656af425e -- internal/postgres/ internal/importer/ internal/routesession/ internal/handlers/events.go internal/access/ internal/routing/ internal/database/ migrations/ verification/ scripts/ Makefile
+git grep -nEi '(insert into|update|delete from) (import_jobs|import_rows|workflow_sessions|events)|purge_expired_map_data' -- '*.go' '*.sql' ':!*_test.go'
 ```
 
-Follow moved/renamed functions and find new writers to `import_jobs`, `import_rows.payload/selected`, `workflow_sessions.revision/consumed` and `events.route_session_id`. A clean diff does not discover new writers elsewhere.
+Follow moved/renamed functions and find new writers to `import_jobs`, `import_rows.payload/selected`, `workflow_sessions.revision/consumed/expires_at/retain_until` and `events.route_session_id`. Check worker success versus retry, both retention caps, purge cascades, batched job and stop IDs, routing phases and the two identity expiry anchors. See the mapping for replay bounds.
 
 ## Run
 

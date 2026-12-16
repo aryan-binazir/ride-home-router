@@ -6,17 +6,18 @@ Use this record when covered code changes. `verification/README.md` holds bounds
 
 | Model | Code | Action |
 |---|---|---|
-| Import queue | `postgres/import_jobs.go:Claim` | `Claim`, reserving the worker round before provider work |
+| Import queue | `ApplyMapping`, `geocodeGroups`, `workflowWrites.StageImport` | `Init` starts after rows, batched jobs and preview status commit together. The returned snapshot no longer reloads the session. |
+| | `postgres/import_jobs.go:Claim` | `Claim`, reserving the worker round before provider work |
 | | `RowsByIndices`, `importer/persistent.go:processJob` | `ReadRows`, `ProviderReturns`, `ProviderCrashes`, `Crash` |
-| | `importJobRepository.Finish` | `Finish`, authorizing and committing all result rows in one transaction |
-| | `importJobRepository.Release` | `Release`, conditional on the current claim token |
+| | `importJobRepository.Finish` | `Finish`, writing all result rows in one transaction. Success returns the worker directly to idle for immediate polling |
+| | `importJobRepository.Release` | `Release`, on unsuccessful returns only, fenced by the claim token |
 | | `claimed_until`, provider timeout/backoff | `LeaseExpires`; safety allows expiry in every phase |
 | | `SelectRowsContext`, `SelectImportRows`, `PatchImportSelections` | `Select`, under the workflow lock |
 | | `Store.commitPersistent` | `Commit`, rejecting pending rows under the same lock |
-| | cancellation, deletion, TTL | `Abandon`; the model keeps closed job data as an overapproximation, not a physical cascade |
+| | cancellation, deletion, idle or hard expiry | `Abandon`; the model keeps closed job data as an overapproximation, not a physical cascade |
 | Route save | `routesession/persistent.go:update`, `workflowRepository.Load` | `EditLoads`, with computation outside the transaction |
 | | `routesession/persistent.go:update`, `workflowRepository.CompareAndSwap` | `EditWrites`, gated on successful mutation, current revision, and a live session |
-| | `Store.CommitEvent`, `commitEventSession`, `persistEvent`, `workflowWrites.CreateEvent` | `Save`, with event creation and consumption sharing the transaction |
+| | `Store.CommitEvent`, `commitEventSession`, `persistEvent`, `workflowWrites.CreateEvent`, `postgres/events.go:createEventTx` | `Save`, with event creation and consumption sharing the transaction |
 | | transaction failure after callback | `SaveCommitFails`; the split-transaction control leaks an unconsumed Event |
 | | event deletion and workflow disposal | `DeleteEvent`, `Discard` |
 | Capacity | `workflowRepository.Create` advisory lock | `Begin`, scoped to schema and kind |
@@ -26,6 +27,12 @@ Use this record when covered code changes. `verification/README.md` holds bounds
 | | consumption or expiry freeing an import slot | `Reuse` |
 
 The capacity model's rows 7 and 8 are older inactive routes. `GuardEvictionSkipsInactive` controls whether they can be selected. The real replay fills the actual route limit with older expired/consumed rows present, then checks that replacement evicts the oldest live row and keeps the live count at 256. Background workflow cleanup is outside this guarantee.
+
+## Expiry and batching
+
+Migration `20261214030000_map_retention.up.sql` removes old workflows and sets a 24-hour deadline for new ones. `Load` and `Transact` cap renewals at that deadline (imports 30 minutes idle, routes 8 hours). `Abandon` and `Discard` abstract either expiry. `PurgeExpiredMapData` calls `purge_expired_map_data()`, which deletes expired workflows and cascades to staged rows and jobs. `RowsByIndices` can still succeed between expiry and purge. `Finish` must reject that session. The model allows either read result after abandonment and ignores claim housekeeping on closed jobs. It does not track purge timing or promise completion before expiry.
+
+The SQL controls in `code-mutations.json` check both renewal caps, job-to-row grouping and stop-to-route IDs in the batched inserts. The queue starts with fixed row groups. The save model checks edit order and transaction sharing. It abstracts stop contents and the measurements stripped by `encodeState`. `SetReviewerNote` in `routesession/changes.go` uses the same CAS but note contents are outside the model.
 
 ## Outcome checks and guard pins
 
@@ -53,6 +60,10 @@ Several guards back each other up:
 4. Review properties, guards, bounds and code mapping, then refresh `checks.json`. It locks both specs and configs. Filtered runs work during development; full gates require a clean commit.
 5. Run the complete gate on the committed head. Move the sync commit only after verifying fidelity at that code revision.
 
-The move rollback control writes the decoded state even when the batch returns an error. The bounded move test compares persisted snapshots before and after a rejected batch to catch this write. Other mutation sites include `internal/routing/balanced_router.go`, `internal/access/access.go` and `internal/postgres/provider_throttle.go`. Reassess the test and its overlay when these sites change, even if the model actions still apply.
+The move rollback control writes the decoded state even when the batch returns an error. The bounded move test compares persisted snapshots before and after a rejected batch to catch this write. The move replay uses the persistent store with a test workflow repository. PostgreSQL replays cover actual conflicts and rollback.
+
+`BalancedRouter.CalculateRoutes` delegates to the seed, household, order, score and driver-swap phases in `internal/routing/balanced_*.go` and `assignment_search.go`. The rider mutation targets `buildResult` after those phases. The seeded replay compares one and four Go processors. Neither checks global optimality.
+
+`Access.identity` reads the session and user concurrently. Accepted identities expire 30 seconds after the user read, terminal denials 30 seconds after insertion. Virtual-clock controls check both anchors and `Protect` checks JWT expiry even on cache hits. The shared cooldown replay exercises two instances of `postgres/provider_throttle.go`.
 
 The standalone plan-draft workflow was removed. Existing draft rows still expire through the shared workflow cleanup. The route, import, and capacity models cover the same live operations.

@@ -9,7 +9,7 @@
 (*                                        CommitEvent, DeleteContext       *)
 (*   internal/routesession/store.go       ApplyMoves and the other edits   *)
 (*   internal/postgres/workflows.go       Load, CompareAndSwap, Transact,  *)
-(*                                        Delete, CleanupWorkflows         *)
+(*                                        Delete, PurgeExpiredMapData     *)
 (*   internal/handlers/events.go          commitEventSession,              *)
 (*                                        persistEvent, HandleDeleteEvent  *)
 (*   migrations/20260912211512_event_route_session.up.sql                  *)
@@ -17,8 +17,8 @@
 (*                                                                         *)
 (* Every durable edit (moves, swaps, driver changes, ResetContext) goes    *)
 (* through Store.update in two steps (ADR 0008): Load returns payload and  *)
-(* revision without a lock; the edit is applied and distances              *)
-(* recalculated outside any transaction; CompareAndSwap then writes under  *)
+(* revision and releases the lock. Edits and distance estimates run       *)
+(* outside any transaction. CompareAndSwap then writes under              *)
 (* the row lock. The payload is modelled as the set of route edits it      *)
 (* contains: an edit adds its id, a reset empties it. The reviewer note is *)
 (* left out (a reset keeps it; the Event omits it). The ghost "expected"   *)
@@ -104,8 +104,8 @@ Init ==
 Finished(q, outcome) == pc' = [pc EXCEPT ![q] = outcome]
 
 \* workflowRepository.Load: UPDATE ... SET expires_at RETURNING payload,
-\* revision, consumed. It slides the expiry without bumping the revision,
-\* so reads never conflict with edits. update() turns a missing or consumed
+\* revision, consumed. It caps the 8h renewal at retain_until without changing revision,
+\* so reads alone do not invalidate CAS. update() turns a missing or consumed
 \* record into ErrNotFound.
 EditLoads(q) ==
     /\ pc[q] = "start"
@@ -164,8 +164,8 @@ DeleteEvent(s) ==
                    expected, created, savedOk, ackAfterSave, failed>>
 
 \* DeleteContext (DELETE ... WHERE NOT consumed: cancel, a new calculation
-\* replacing this one, capacity eviction in Create), or the sliding TTL
-\* lapsing and CleanupWorkflows removing the row.
+\* replacing this one, capacity eviction in Create), or expiry (idle or
+\* 24h cap). PurgeExpiredMapData can remove the expired row later.
 Discard ==
     /\ exists
     /\ exists' = FALSE

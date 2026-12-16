@@ -131,11 +131,21 @@ func TestImportGeocodeModelExpiredLeaseCannotFinish(t *testing.T) {
 func TestImportGeocodeModelExpiredWorkflowCannotFinish(t *testing.T) {
 	db, url, job := stagedGeocodeJob(t)
 	execSQL(t, url, `UPDATE workflow_sessions SET expires_at=clock_timestamp()-interval '1 second' WHERE kind='import'`)
+	// The worker can read the expired session's rows until the purge runs.
+	if rows, err := db.ImportJobs().RowsByIndices(t.Context(), job.SessionID, job.Rows); err != nil || len(rows) != 2 {
+		t.Fatalf("before purge: rows=%v err=%v", rows, err)
+	}
 	if err := db.ImportJobs().Finish(t.Context(), job, []database.ImportRow{{Index: 0, Data: []byte(`{"NeedsGeocoding":false}`)}}, false); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("expired workflow accepted Finish: %v", err)
 	}
 	rows, err := db.ImportJobs().Rows(t.Context(), job.SessionID)
 	if err != nil || len(rows) != 2 || string(rows[0].Data) != `{"NeedsGeocoding":true}` {
 		t.Fatalf("expired workflow rows changed: %+v %v", rows, err)
+	}
+	if err := db.PurgeExpiredMapData(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ImportJobs().RowsByIndices(t.Context(), job.SessionID, job.Rows); !errors.Is(err, database.ErrNotFound) {
+		t.Fatalf("after purge: %v, want missing rows", err)
 	}
 }
