@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(git rev-parse --show-toplevel)"
+here=.cursor/skills/verify-ride-home-router
+export BROWSER_TEST_BINARY=${BROWSER_TEST_BINARY:-/usr/bin/chromium}
+doctor() {
+  make -s dev-status | grep -Fx Running
+  test "$(cat "$work/head")" = "$(git rev-parse HEAD)"
+  git diff --quiet HEAD -- tools/dev internal web cmd migrations go.mod go.sum
+  test "$(readlink "/proc/$(jq -r .pid "$state")/exe")" = "$dir/runner"
+  test "$(jq -r .root "$state")" = "$PWD"
+  go version -m "$dir/runner" | grep -F "vcs.revision=$(cat "$work/head")"
+  local url
+  url=http://127.0.0.1:$(jq -r .port "$state")
+  test "$(jq -r .url "$dir/ready.json")" = "$url"
+  curl --noproxy '*' -fsS "$url/healthz" >/dev/null
+  python3 - "$dir" <<'PYTHON'
+import json, pathlib, sys, urllib.request
+directory = pathlib.Path(sys.argv[1])
+state = json.loads((directory / "state.json").read_text())
+ready = json.loads((directory / "ready.json").read_text())
+assert ready["login"].startswith(ready["url"] + "/__dev/?key=")
+fds = pathlib.Path(f"/proc/{state['pid']}/fd")
+sockets = {fd.readlink().name for fd in fds.iterdir() if fd.is_symlink()}
+assert any(row[1] == f"0100007F:{state['port']:04X}" and row[3] == "0A"
+           and f"socket:[{row[9]}]" in sockets
+           for row in map(str.split, open("/proc/net/tcp").readlines()[1:]))
+client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+with client.open(ready["login"] + "&choose=1", timeout=5) as response:
+    assert b'data-identity="member"' in response.read()
+PYTHON
+  "$runtime" exec "$container" psql -U postgres -d ride_home_router -Atc \
+    "select count(*) from approved_emails where email='member@example.test'" | grep -x 1
+}
+identify() {
+  dir="$XDG_STATE_HOME/ride-home-router/$(printf %s "$PWD" | sha256sum | cut -c1-20)"
+  state=$dir/state.json
+  runtime=$(jq -r .runtime "$state")
+  container=$(jq -r .container "$state")
+  [[ $runtime == podman || $runtime == docker ]]
+  [[ $container == rhr-dev-"$(jq -r .owner "$state")" ]]
+}
+cleanup() {
+  if [[ -f $state ]]; then
+    identify
+    make -s dev-stop >"$work/stop"
+    if "$runtime" inspect "$container" >"$work/inspect" 2>/dev/null; then
+      jq -e --arg owner "$(jq -r .owner "$state")" \
+        '.[0] | .Config.Labels["rhr.dev.owner"]==$owner and .State.Running==false' "$work/inspect" >/dev/null
+      volume=$(jq -r '.[0].Mounts[]|select(.Type=="volume")|.Name' "$work/inspect")
+      "$runtime" rm -v "$container" >/dev/null
+      volumes=$("$runtime" volume ls -q)
+      if [[ -n $volume ]] && grep -Fxq "$volume" <<<"$volumes"; then exit 1; fi
+    fi
+    names=$("$runtime" ps -a --format '{{.Names}}')
+    if grep -Fxq "$container" <<<"$names"; then exit 1; fi
+    if [[ -f $work/ports ]]; then
+      python3 - "$work/ports" <<'PY'
+import socket, sys
+from urllib.parse import urlsplit
+for line in open(sys.argv[1]):
+    u = urlsplit(line.strip())
+    with socket.socket() as s:
+        assert s.connect_ex((u.hostname, u.port)) != 0, "listener still open"
+PY
+    fi
+  fi
+  rm -rf -- "$work"
+  test ! -e "$work"
+  echo "Removed run directory. Owned database and listeners absent." | tee "$proof/cleanup.txt"
+  if [[ -s $proof/results.json ]]; then
+    (cd "$proof" && sha256sum -c manifest >/dev/null)
+    echo "Verified proof after cleanup."
+  fi
+}
+if [[ ${1:-} == doctor ]]; then
+  work=${XDG_STATE_HOME:?set the verification state path}/..
+  identify
+  doctor
+  exit
+fi
+[[ $# == 0 ]]
+base=${PROOF:-$HOME/.local/share/rhr-proof}
+mkdir -p "$base"
+proof=$(mktemp -d "$base/run.XXXXXXXX")
+work=$(mktemp -d /tmp/rhr-proof.XXXXXXXX)
+export XDG_STATE_HOME=$work/state
+echo "Evidence $proof"
+echo "XDG_STATE_HOME=$XDG_STATE_HOME"
+state=$XDG_STATE_HOME/ride-home-router/$(printf %s "$PWD" | sha256sum | cut -c1-20)/state.json
+trap cleanup EXIT
+git rev-parse HEAD | tee "$work/head" >"$proof/head"
+npm install --prefix "$work" --ignore-scripts --no-audit --no-fund playwright-core@1.66.0 write-excel-file@2.3.10
+make -s dev >"$work/start"
+identify
+jq -r '.url,.backend,.provider' "$dir/ready.json" >"$work/ports"
+doctor >"$proof/doctor.txt"
+status=0
+NODE_PATH=$work/node_modules "$here/drive.cjs" "$dir" "$proof" || status=$?
+(cd "$proof" && sha256sum *.json *.png >manifest)
+exit "$status"
