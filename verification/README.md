@@ -42,7 +42,7 @@ Each run retains logs and `receipt.json` under `_scratch/tla/run-*`, including h
 
 ## Model coverage
 
-Sync commit: `c38758d0b4a31274e55063b15b9d78329d7c4cbd` (merged #138, extending #137). Product code is unchanged by this verification change.
+Sync commit: `ff3ea36f8eb18adbe303b8a5082a303656af425e`.
 
 | Model | Code and guarantees | Bounds and exclusions |
 |---|---|---|
