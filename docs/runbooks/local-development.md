@@ -25,10 +25,10 @@ Authentication is enabled. The real access gate verifies signed tokens, issuer, 
 
 `tools/dev` is not copied by the Dockerfile and is not in the `cmd/server` or `cmd/migrate` dependency graph. `make build` continues to build only those production binaries. Existing `serve` and `postgres-*` commands retain their original behavior.
 
-Before merging, use a separate owned test database:
+Run `make check` for PRs. For database or browser changes, use a separate owned test database:
 
 ```sh
-BROWSER_TEST_BINARY=/usr/bin/chromium TEST_DATABASE_URL='postgres://…/owned_test_database?sslmode=disable' make check
+BROWSER_TEST_BINARY=/usr/bin/chromium TEST_DATABASE_URL='postgres://…/owned_test_database?sslmode=disable' make test
 ```
 
-Run `make eval` if planner behavior changes. `make check-unit` does not replace the database-backed gate. Dev-provider tests run as part of `make check`; lifecycle and real-browser acceptance evidence is recorded in the PR.
+Use the same environment for `make check-release` before shipping. Record lifecycle and real-browser evidence in the PR.

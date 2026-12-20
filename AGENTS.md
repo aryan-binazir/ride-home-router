@@ -6,9 +6,9 @@ Before changing application code, use the [architecture map](docs/architecture.m
 
 This repository uses local verification only. Keep GitHub Actions disabled and do not add CI workflows.
 
-Before merging any PR, run `BROWSER_TEST_BINARY=/path/to/chrome-or-chromium make check` locally on the final PR head with `TEST_DATABASE_URL` set to a local test Postgres database. All lint, module checks, the reachable-vulnerability scan, vet, JavaScript tests, browser tests, and Go race tests must pass. `make check-unit` alone is insufficient because it skips database tests.
+Run `make check` on every PR head. Add `make eval` for planner changes, [workflow checks](.agents/skills/verify-workflow-tla/SKILL.md) for models or covered code, and `make test` for database or browser changes. Exercise container changes with `make dev`. Record results in the PR and fix failures before merging.
 
-For planner-related changes, also run `make eval`. Changes covered by `verify-workflow-tla`, or to the verification gates themselves, require `make check-branch` on a clean committed head. It includes `make check`, planner evaluation, TLC and real-code guard mutations. Other changes still require `make check` as the minimum. Record commands and results in the PR. Fix failures before merging; rerun verification after changes.
+Before shipping to production or merging gate changes, run `make check-release` on a clean commit. For both `make test` and `make check-release`, set `TEST_DATABASE_URL` to a local test Postgres database and `BROWSER_TEST_BINARY` to Chrome or Chromium.
 
 - Release: after every PR merges to `main`, run `make release` (patch by default; `make release LEVEL=minor|major` only if Ar says so or the PR has that label).
 

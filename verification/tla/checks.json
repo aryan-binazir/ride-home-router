@@ -360,5 +360,29 @@
     "ImportGeocodeQueue.tla": "45867f8f56419f03945c76b83c3a87919d722cebbe6993b9bc331a840fc18428",
     "RouteSessionSave.tla": "7341e6edc31f4646269123ff1bd9e25660bd3f35cc964d32a570dcb22daef23c",
     "WorkflowCapacity.tla": "2a1b83b6c940a73de3792b36629b07dcd24c109a125956ad9e47dab5c6e37832"
+  },
+  "sources": {
+    "internal/access/access.go": "a6d5a16b56fff898deb0bc880c0e0da5209542e80b4611da523d08c74323feb5",
+    "internal/handlers/events.go": "4b4ead538615281fd38798b988bfae56f252f706f105a1bc21ef9cbffd8d6a39",
+    "internal/importer/persistent.go": "d31eef25bf11c3d8bc1eb11824d45bd4cee8afe5b607b3d63f5c23b1e700fcff",
+    "internal/importer/store.go": "470e63dc2fd12a35f1f8be33f31c8f8cd40608440ce89f9112dfc27151741e3e",
+    "internal/models/models.go": "1ff42f63ae6fc394e513cbe38c7da769dc5ebb391556e31da035792ed95a518a",
+    "internal/postgres/events.go": "6ad77b364cef4b2d28ba69077d824ba614c49382e8e9eb395b24bef6aa388997",
+    "internal/postgres/import_jobs.go": "1781dba59b9760f9eded9cbe94d4a07703d3c5efff474e260450cfad6ae2425b",
+    "internal/postgres/provider_throttle.go": "5da890523c60c734435414ac69a9261e51b92ae9e3758df3ef6b7c7121d9ac7f",
+    "internal/postgres/workflow_writes.go": "2bdb0cb5c1bf87a06f0bf7902c89fc8a0e60e6db4100ca8b28be68dc7d72c712",
+    "internal/postgres/workflows.go": "6f03831de34edbf9d09157c19224833e55d968593059c5e5f6f8d6f306421eef",
+    "internal/routesession/persistent.go": "5166e70a3fe034e7aa6185d96d1e8ec0c265203e2d95bae4e830cde5251ca544",
+    "internal/routing/assignment_search.go": "90f2d893417fb000c84b3da95cab3363209f7ad28c608af958f837ae56d85790",
+    "internal/routing/balanced_driver_swap.go": "daa5be5516e8f2dba0a4c84ed30835d18cca4c43fe88a887270685f7ea36e85a",
+    "internal/routing/balanced_households.go": "4f69d08c39e66a606e4af28be7381648c6661b7ef9279d67878b940dd866ca7f",
+    "internal/routing/balanced_order.go": "828c27c7c9e791c8c41b75873671dc80dcd9f548173f2854cc20dc503e72ecc9",
+    "internal/routing/balanced_router.go": "a410f22adcfb9c29050fa0ac8a2748cc458c53c0b11d1e109f217f756a70c630",
+    "internal/routing/balanced_score.go": "cac0d4564d25a952799f78e40c4cb3077c4c579e4bfd35e81c783579d544dc7e",
+    "internal/routing/balanced_seed.go": "5fefd15fbc735b9d49ec1cd7691867623be6478107a99696b84597ffe8356ef9",
+    "migrations/20261214030000_map_retention.down.sql": "d730d66f81f23770c484b3479fba09741556b727a502931d1fc9d04007b32af1",
+    "migrations/20261214030000_map_retention.up.sql": "d08dca4bf8251136ed61b36c43660ced82bceaa21de93c74047f2983960000c5",
+    "tools/dev/seed.sql": "7e375bc7fba02824b011e96d47e911f44aa03c411b0274f6f93b8498e3d3eb86",
+    "verification/code-mutations.json": "e2016a8216a24b576a5544cf58636af5b5683f44905b8e1d12e4f85a83bf6e9c"
   }
 }

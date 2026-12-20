@@ -63,6 +63,24 @@ def killed(case, status, events):
     )
 
 
+def load_cases(inventory):
+    cases = json.loads(inventory.read_text())
+    if not cases or len({c["name"] for c in cases}) != len(cases):
+        raise ValueError("mutation inventory must be nonempty with unique names")
+    return cases
+
+
+def mutate(case, source):
+    name = case["name"]
+    if not re.fullmatch(r"[a-z0-9-]+", name):
+        raise ValueError(f"invalid mutation name: {name}")
+    for old, new in case["replace"]:
+        if source.count(old) != 1:
+            raise ValueError(f"{name}: mutation site changed; reassess the code, test and model")
+        source = source.replace(old, new, 1)
+    return source
+
+
 def main():
     parser = argparse.ArgumentParser(description="Kill real-code guard mutations through compiler overlays; leave source untouched.")
     parser.add_argument("filter", nargs="?", default="", help="developer subset; omit for the complete gate")
@@ -70,9 +88,7 @@ def main():
     install_signal_handlers()
     inventory = ROOT / "verification/code-mutations.json"
     snapshot = Snapshot(ROOT, partial=bool(args.filter), extra=[inventory, Path(__file__)])
-    cases = json.loads(inventory.read_text())
-    if not cases or len({c["name"] for c in cases}) != len(cases):
-        raise ValueError("mutation inventory must be nonempty with unique names")
+    cases = load_cases(inventory)
     selected = [c for c in cases if args.filter in c["name"]]
     if not selected:
         raise ValueError("no matching mutations")
@@ -100,14 +116,7 @@ def main():
         control_log = work / f"{name}-control.jsonl"
         mutant_log = work / f"{name}-mutant.jsonl"
         try:
-            if not re.fullmatch(r"[a-z0-9-]+", name):
-                raise ValueError(f"invalid mutation name: {name}")
-            original = sources[case["source"]].decode()
-            changed = original
-            for old, new in case["replace"]:
-                if changed.count(old) != 1:
-                    raise ValueError(f"{name}: mutation site changed; reassess the code, test and model")
-                changed = changed.replace(old, new, 1)
+            changed = mutate(case, sources[case["source"]].decode())
             mutant = work / f"{index}-{name}.go"
             mutant.write_text(changed)
             overlay = work / f"{index}-{name}.json"
