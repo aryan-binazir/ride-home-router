@@ -18,13 +18,7 @@ Follow moved/renamed functions and find new writers to `import_jobs`, `import_ro
 
 ## Run
 
-```sh
-make tla
-make verification-mutations
-make check-branch
-```
-
-Full runs require a clean commit; use filtered runs while editing. The last command is the full local branch gate and requires `TEST_DATABASE_URL` pointing to a local test Postgres database and `BROWSER_TEST_BINARY` pointing to Chromium. It includes both preceding commands, the existing full checks and planner evaluation. See `verification/README.md` for tools, resource limits and retained evidence. A filtered TLC or mutation run is partial evidence.
+Run `make check` for drift. For changed models or covered code, run `scripts/tla.sh <model>` and `python3 scripts/verification_mutations.py <filter>` for each affected model and guard. Mutations require a local `TEST_DATABASE_URL`. Omit filters for full runs on a clean commit. Before shipping, follow [the release gate](../../../verification/README.md).
 
 Read every TLC result with `/statechart`. Replay violations against actual code before calling them product bugs. Queue safety allows lease expiry in every phase; queue progress has an explicit stronger scheduling assumption. The `arbitrary-stalls-progress` control demonstrates that assumption boundary.
 
@@ -34,6 +28,6 @@ Read every TLC result with `/statechart`. Replay violations against actual code 
 2. Preserve the property unless a documented intended promise changed. If every counterexample step can occur, report a product finding. If a step is impossible, correct the model and explain why. Keep product fixes separate from verification updates.
 3. Add a negative model control for a new promise, and a real-code replay at the repository/handler interface. A model guard mutation alone does not link the check to Go/SQL.
 4. Extend `verification/code-mutations.json` when a real guard needs a repeatable compiler-overlay control. Require a clean passing test and the named assertion failure from its mutant; compilation errors, unrelated failures and skipped database tests are not kills.
-5. After reviewing coverage, guards, properties and bounds, run `python3 scripts/tla_gate.py --refresh-manifest`, then the full branch gate. Do not refresh to hide accidental coverage reduction. Update the sync commit here and in `verification/README.md` only for code actually checked.
+5. After reviewing coverage, guards, properties and bounds, run `python3 scripts/tla_gate.py --refresh-manifest`, then `make check-release`. Do not refresh to hide accidental coverage reduction. Update the sync commit here and in `verification/README.md` only for code actually checked.
 
 For accumulated drift, use `/maintain-formal-verification-skill`. A passing handwritten model remains bounded evidence, not a proof of arbitrary implementation changes or browser response delivery.

@@ -19,7 +19,7 @@ class GateCLI(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / 'scripts').mkdir()
-        for name in ('tla.sh', 'tla_gate.py', 'verification_context.py'):
+        for name in ('tla.sh', 'tla_gate.py', 'verification_context.py', 'verification_mutations.py'):
             shutil.copy(ROOT / 'scripts' / name, self.root / 'scripts' / name)
         jar = self.root / 'pinned-fixture.jar'
         jar.write_bytes(b'test toolchain')
@@ -29,6 +29,13 @@ class GateCLI(unittest.TestCase):
             f"SHA = '{hashlib.sha256(jar.read_bytes()).hexdigest()}'"))
         self.configs = self.root / 'verification/tla'
         (self.configs / 'mutations').mkdir(parents=True)
+        (self.root / 'migrations').mkdir()
+        (self.root / 'internal/routesession').mkdir(parents=True)
+        (self.root / 'internal/routesession/store.go').write_text('original')
+        (self.root / 'guard.go').write_text('guard')
+        (self.root / 'guard_test.go').write_text('func TestGuard(t *testing.T) {}')
+        (self.root / 'verification/code-mutations.json').write_text(json.dumps([
+            dict(name='tiny', source='guard.go', package='.', test='TestGuard', replace=[['guard', 'broken']])]))
         (self.configs / 'Tiny.tla').write_text('---- MODULE Tiny ----\n====\n')
         (self.configs / 'Tiny.cfg').write_text('SPECIFICATION Spec\nINVARIANTS\n Safe\n')
         (self.configs / 'mutations/Tiny.safety.cfg').write_text('\\* expect: invariant Safe\nINVARIANT Safe\n')
@@ -86,6 +93,52 @@ sys.exit(99 if mode=='exit99' else code)
         if fault == 'timeout':
             env['TLA_TIMEOUT_SECONDS'] = '0.1'
         return subprocess.run(['bash', str(self.root / 'scripts/tla.sh'), *args], env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20)
+
+    def test_drift_only(self):
+        java = self.root / 'java'
+        java.write_text('#!/bin/sh\ntouch "' + str(self.root / 'spawned') + '"\nexit 1\n')
+        result = self.run_gate('--drift-only')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name, change in [('verification/tla/Tiny.tla', 'changed'), ('verification/tla/Tiny.cfg', 'INVARIANT Other'),
+                             ('guard.go', 'guard changed'),
+                             ('internal/routesession/store.go', 'changed'),
+                             ('migrations/drop.sql', 'DROP INDEX events_route_session_id_idx'),
+                             ('new.sql', 'UPDATE public.workflow_sessions SET revision=0'),
+                             ('schema.sql', 'REFERENCES workflow_sessions ON DELETE CASCADE')]:
+            path = self.root / name
+            original = path.read_text() if path.exists() else None
+            path.write_text(change)
+            result = self.run_gate('--drift-only')
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(path.name, result.stdout)
+            if original is None:
+                path.unlink()
+            else:
+                path.write_text(original)
+        (self.root / 'guard_test.go').write_text('func TestOther(t *testing.T) {}')
+        self.assertIn('expected one replay for TestGuard', self.run_gate('--drift-only').stdout)
+        (self.root / 'guard.go').write_text('gone')
+        self.assertIn('mutation site changed', self.run_gate('--drift-only').stdout)
+        self.assertFalse((self.root / 'spawned').exists())
+
+    def test_drift_only_rejects_edit_during_validation(self):
+        runner = self.root / 'scripts/tla_gate.py'
+        runner.write_text(runner.read_text().replace('    inventory = "verification/code-mutations.json"',
+            '    (DIR / "Tiny.tla").write_text("changed")\n    inventory = "verification/code-mutations.json"'))
+        result = self.run_gate('--drift-only')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('verification invalidated:', result.stdout)
+        self.assertIn('verification/tla/Tiny.tla', result.stdout)
+
+    def test_drift_only_rejects_untracked_writer_after_scan(self):
+        (self.root / 'new.sql').write_text('SELECT 1')
+        runner = self.root / 'scripts/tla_gate.py'
+        runner.write_text(runner.read_text().replace('    manifest = json.loads',
+            '    (ROOT / "new.sql").write_text("DELETE FROM events")\n    manifest = json.loads'))
+        result = self.run_gate('--drift-only')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('verification invalidated:', result.stdout)
+        self.assertIn('new.sql', result.stdout)
 
     def test_normal_and_partial(self):
         result = self.run_gate()

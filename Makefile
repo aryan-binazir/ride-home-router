@@ -7,7 +7,7 @@ DATABASE_URL ?= $(LOCAL_DATABASE_URL)
 TEST_DATABASE_URL ?= $(LOCAL_TEST_DATABASE_URL)
 export DATABASE_URL TEST_DATABASE_URL
 
-.PHONY: help check check-unit check-branch lint verify vulncheck vet test test-unit test-verification-tools eval tla verification-mutations release build serve clean postgres-up postgres-down psql migrate migrate-version migrate-down migrate-create
+.PHONY: help check check-unit check-branch check-release lint verify vulncheck vet test test-unit test-verification-tools eval tla verification-mutations release build serve clean postgres-up postgres-down psql migrate migrate-version migrate-down migrate-create
 
 help:
 	@echo "Ride Home Router"
@@ -22,9 +22,8 @@ help:
 	@echo "  make migrate-version Show DATABASE_URL migration version and dirty state"
 	@echo "  make migrate-down CONFIRM=yes Roll back one migration on the fixed local database"
 	@echo "  make migrate-create name=add_field Create paired timestamped SQL files"
-	@echo "  make check         lint + verify + vulncheck + vet + all tests (needs TEST_DATABASE_URL)"
-	@echo "  make check-unit    Same without database-backed tests"
-	@echo "  make check-branch  Full local branch gate: check + eval + TLC + real-code mutations"
+	@echo "  make check         PR: lint, modules, vet, build, unit tests and TLA+ drift"
+	@echo "  make check-release Before updating main: full race/browser/DB suite, vulnerability scan, eval, TLC and mutations"
 	@echo "  make tla           Model-check the TLA+ specs in verification/tla (needs Java 11+)"
 	@echo "  make postgres-up   Start the local podman Postgres (port $(POSTGRES_PORT))"
 	@echo "  make postgres-down Remove the local podman Postgres"
@@ -32,14 +31,18 @@ help:
 	@echo "  make clean         Remove build artifacts"
 	@echo "  make release       Tag origin/main and publish a release (LEVEL=minor|major, DRY_RUN=1)"
 
-check: lint verify vulncheck vet test
+check: lint verify vet build
+	scripts/tla.sh --drift-only
+	python3 -m unittest discover -s scripts -p 'tla_gate_test.py' -k test_drift_only
+	BROWSER_TEST_BINARY= node --test web/static/js/*.test.js
+	TEST_DATABASE_URL= BROWSER_TEST_BINARY= PLANNER_EVAL= go test -race ./...
 
 check-unit: lint verify vulncheck vet test-unit
 
-check-branch:
+check-branch check-release:
 	@test -n "$(filter environment command line,$(origin TEST_DATABASE_URL))" && test -n "$$TEST_DATABASE_URL" || { echo "TEST_DATABASE_URL must name a local test Postgres database" >&2; exit 1; }
 	@test -n "$$BROWSER_TEST_BINARY" && test -x "$$BROWSER_TEST_BINARY" || { echo "BROWSER_TEST_BINARY must name an executable Chrome or Chromium" >&2; exit 1; }
-	python3 scripts/verification_context.py $(MAKE) -j1 check eval tla verification-mutations
+	python3 scripts/verification_context.py $(MAKE) -j1 lint verify vulncheck vet build test eval tla verification-mutations
 
 lint:
 	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(shell cat .golangci-lint-version) run --allow-parallel-runners ./...

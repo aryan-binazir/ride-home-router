@@ -9,7 +9,8 @@ import sys
 import tempfile
 import time
 import urllib.request
-from verification_context import Snapshot, SignalInterrupted, concurrent_checks, digest, install_signal_handlers, run_command
+from verification_mutations import load_cases, mutate
+from verification_context import git, Snapshot, SignalInterrupted, concurrent_checks, digest, install_signal_handlers, run_command
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / 'verification/tla'
@@ -68,25 +69,57 @@ def specs():
     return {str(p.relative_to(DIR)): digest(p) for p in sorted(DIR.rglob("*.tla"))}
 
 
+def covered_sources():
+    inventory = "verification/code-mutations.json"
+    paths = {inventory}
+    for case in load_cases(ROOT / inventory):
+        paths.add(case["source"])
+        mutate(case, (ROOT / case["source"]).read_text())
+        test = case["test"].split("/")[0]
+        matches = [p for p in (ROOT / case["package"]).glob("*_test.go")
+                   if re.search(rf"(?m)^func\s+{re.escape(test)}\s*\(", p.read_text())]
+        if len(matches) != 1:
+            raise ValueError(f"{case['name']}: expected one replay for {test}")
+        paths.add(str(matches[0].relative_to(ROOT)))
+    writer = re.compile(r'\b(?:import_jobs|import_rows|workflow_sessions|route_session_id|purge_expired_map_data|'
+                        r'(?:insert\s+into|update|delete\s+from)\s+(?:"?\w+"?\s*\.\s*)?"?events)\b', re.I)
+    for name in git(ROOT, "ls-files", "-coz", "--exclude-standard", "--", "*.go", "*.sql", ":!*_test.go").split("\0"):
+        if not name or not (ROOT / name).is_file():
+            continue
+        if (name in {"internal/handlers/events.go", "internal/importer/store.go", "internal/routing/assignment_search.go"}
+                or name.startswith(("internal/routing/balanced_", "internal/routesession/", "migrations/")) or writer.search((ROOT / name).read_text())):
+            paths.add(name)
+    return {name: digest(ROOT / name) for name in sorted(paths)}
+
+
 def main():
     install_signal_handlers()
-    checks = inventory()
-    spec_hashes = specs()
-    if sys.argv[1:] == ["--refresh-manifest"]:
-        if not checks or not spec_hashes:
-            raise ValueError("empty inventory")
-        MANIFEST.write_text(json.dumps({"review": "Refresh only after reviewing model/source fidelity, guards, bounds and property coverage. Receipts are never cached proof.", "checks": checks, "specs": spec_hashes}, indent=2) + "\n")
-        print(f"refreshed {len(checks)} configs and {len(spec_hashes)} specs; source fidelity review required")
-        return 0
     if len(sys.argv) > 2:
-        raise ValueError("usage: tla.sh [name-filter | --refresh-manifest]")
+        raise ValueError("usage: tla.sh [name-filter | --drift-only | --refresh-manifest]")
     selected = sys.argv[1] if len(sys.argv) == 2 else ""
-    snapshot = Snapshot(ROOT, partial=bool(selected), extra=[*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)])
+    if selected != "--refresh-manifest":
+        untracked = git(ROOT, "ls-files", "-oz", "--exclude-standard", "--", "*.go", "*.sql").split("\0")
+        extra = [*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)]
+        extra.extend(ROOT / name for name in untracked if name)
+        snapshot = Snapshot(ROOT, partial=bool(selected), extra=extra)
+    checks = inventory()
+    inputs = {"checks": checks, "specs": specs(), "sources": covered_sources()}
+    if not checks or not inputs["specs"] or any(c["spec"] not in inputs["specs"] for c in checks.values()):
+        raise ValueError("empty inventory or missing spec")
+    if selected == "--refresh-manifest":
+        MANIFEST.write_text(json.dumps({"review": "Refresh only after reviewing model/source fidelity, guards, bounds and property coverage. Receipts are never cached proof.", **inputs}, indent=2) + "\n")
+        print(f"refreshed {len(checks)} configs and {len(inputs['specs'])} specs; source fidelity review required")
+        return 0
     manifest = json.loads(MANIFEST.read_text())
-    mismatches = [name for name in sorted(set(checks) | set(manifest["checks"])) if checks.get(name) != manifest["checks"].get(name)]
-    mismatches += [name for name in sorted(set(spec_hashes) | set(manifest.get("specs", {}))) if spec_hashes.get(name) != manifest.get("specs", {}).get(name)]
-    if not checks or mismatches:
+    mismatches = []
+    for key, current in inputs.items():
+        pinned = manifest.get(key, {})
+        mismatches.extend(name for name in sorted(current.keys() | pinned.keys()) if current.get(name) != pinned.get(name))
+    if mismatches:
         raise ValueError("inventory/content differs from checks.json: " + ", ".join(mismatches) + "; review fidelity before refreshing manifest")
+    if selected == "--drift-only":
+        print(f"TLA+ drift checked {len(checks)} configs and {len(inputs['sources'])} sources without TLC")
+        return int(not snapshot.finish())
     names = [n for n in checks if selected in Path(n).name]
     if not names:
         raise ValueError("no matching configs")

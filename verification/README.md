@@ -1,14 +1,14 @@
 # Local verification gates
 
-Run this on a clean, committed branch head you intend to merge:
+Run `make check` on every PR. It builds the binaries and runs lint, module checks, vet, unit tests and TLA+ drift checks without Java, Postgres or Chromium.
+
+Railway deploys `main` automatically. Before merging or pushing to `main`, run the full gate on a clean commit matching the deployment tree.
 
 ```sh
-TEST_DATABASE_URL=postgres://... BROWSER_TEST_BINARY=/path/to/chromium make check-branch
+TEST_DATABASE_URL=postgres://... BROWSER_TEST_BINARY=/path/to/chromium make check-release
 ```
 
-Use a local synthetic test database. The existing test fixture creates and drops an isolated schema per test. `check-branch` requires both environment variables and runs the existing lint, module, vulnerability, vet, JavaScript, browser and Go race checks, planner evaluation, TLC checks, and real-code guard mutations. It adds no GitHub Actions, hooks or deployment steps. The gate refuses uncommitted changes and verifies HEAD, working-tree status and all tracked inputs again at completion. The command is usable on PR and production branches; this repository does not yet enforce its execution remotely.
-
-Python 3, Node, Go, the repository-pinned golangci-lint, Java 11+, Postgres and Chromium are required. `make check-unit` deliberately omits database tests and is insufficient for merging.
+Use a local synthetic test database. Each test owns its schema. The full gate adds the vulnerability scan, database and browser race tests, planner evaluation, all TLC configs (Java 11+) and real-code mutations. It verifies HEAD, working-tree status and tracked inputs again at completion.
 
 ## What each layer establishes
 
@@ -21,12 +21,13 @@ These layers reduce the amount of interleaving reasoning a reviewer must repeat.
 ## TLC runner
 
 ```sh
+scripts/tla.sh --drift-only
 make tla
 scripts/tla.sh Route             # partial developer run, never full-gate evidence
 python3 scripts/tla_gate.py --refresh-manifest
 ```
 
-Refresh only after confirming the intended spec/config inventory, bounds, guards and properties. `verification/tla/checks.json` locks both spec and config contents; removing a config, changing a spec or reducing a property declaration fails before TLC starts. It is a coverage-change alarm, not proof that a deliberate manifest update is correct.
+Review model fidelity, bounds, guards and properties before refreshing `checks.json`. It pins specs, configs, mutation sites, named replay files, route edits and all SQL migrations. The writer scan flags workflow table references in Go and SQL. Check dynamic SQL and transaction boundaries manually.
 
 The runner downloads TLC 1.7.4 on first use and checks SHA-256, including when `TLA2TOOLS` points to a supplied jar. `JAVA` selects Java; otherwise the runner tries PATH then mise's `java@temurin-25`. Defaults are four concurrent configs, each with two workers, 2048 MiB heap and 900 seconds. `TLA_JOBS=1` keeps serial execution; the limit is four configs and 8192 MiB total configured heap. `TLA_WORKERS`, `TLA_HEAP_MB` and `TLA_TIMEOUT_SECONDS` can lower or raise per-config limits. Each config owns separate state and Java temporary directories. A timeout or tool error fails the gate; a restricted sandbox denying TLC's local RMI socket is a tool error and requires a permitted execution context.
 
@@ -66,4 +67,4 @@ The live-path matrix quota bypass, ambiguous edit-response save eligibility and 
 
 A broken queue guard can overwrite a match or lose a row selection. A broken save guard can discard an acknowledged edit or create a duplicate Event. A broken capacity guard can admit excess work or delete a session even though its replacement failed. The replay tests make those consequences observable through stored rows and handler results.
 
-See [coverage and maintenance](model-mapping.md) for code-to-action mappings, guard-presence pins, redundant guards and negative-control syntax. Full TLC and mutation runs require a clean committed tree; filtered runs are explicitly partial developer evidence. `make check` remains the minimum for other changes. Workflow, covered verification-site and gate changes use `make check-branch`.
+See [coverage and maintenance](model-mapping.md) for code-to-action mappings, guard-presence pins, redundant guards and negative-control syntax. Full TLC and mutation runs require a clean committed tree; filtered runs are explicitly partial developer evidence.
