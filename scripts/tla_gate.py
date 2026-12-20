@@ -94,18 +94,19 @@ def covered_sources():
 
 def main():
     install_signal_handlers()
+    if len(sys.argv) > 2:
+        raise ValueError("usage: tla.sh [name-filter | --drift-only | --refresh-manifest]")
+    selected = sys.argv[1] if len(sys.argv) == 2 else ""
+    if selected != "--refresh-manifest":
+        snapshot = Snapshot(ROOT, partial=bool(selected), extra=[*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)])
     checks = inventory()
     inputs = {"checks": checks, "specs": specs(), "sources": covered_sources()}
     if not checks or not inputs["specs"] or any(c["spec"] not in inputs["specs"] for c in checks.values()):
         raise ValueError("empty inventory or missing spec")
-    if sys.argv[1:] == ["--refresh-manifest"]:
+    if selected == "--refresh-manifest":
         MANIFEST.write_text(json.dumps({"review": "Refresh only after reviewing model/source fidelity, guards, bounds and property coverage. Receipts are never cached proof.", **inputs}, indent=2) + "\n")
         print(f"refreshed {len(checks)} configs and {len(inputs['specs'])} specs; source fidelity review required")
         return 0
-    if len(sys.argv) > 2:
-        raise ValueError("usage: tla.sh [name-filter | --drift-only | --refresh-manifest]")
-    selected = sys.argv[1] if len(sys.argv) == 2 else ""
-    snapshot = Snapshot(ROOT, partial=bool(selected), extra=[*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)])
     manifest = json.loads(MANIFEST.read_text())
     mismatches = []
     for key, current in inputs.items():

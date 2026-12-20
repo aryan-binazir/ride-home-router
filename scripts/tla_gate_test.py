@@ -116,6 +116,15 @@ sys.exit(99 if mode=='exit99' else code)
         self.assertIn('mutation site changed', self.run_gate('--drift-only').stdout)
         self.assertFalse((self.root / 'spawned').exists())
 
+    def test_drift_only_rejects_edit_during_validation(self):
+        runner = self.root / 'scripts/tla_gate.py'
+        runner.write_text(runner.read_text().replace('    inventory = "verification/code-mutations.json"',
+            '    (DIR / "Tiny.tla").write_text("changed")\n    inventory = "verification/code-mutations.json"'))
+        result = self.run_gate('--drift-only')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('verification invalidated:', result.stdout)
+        self.assertIn('verification/tla/Tiny.tla', result.stdout)
+
     def test_normal_and_partial(self):
         result = self.run_gate()
         self.assertEqual(result.returncode, 0, result.stdout)
