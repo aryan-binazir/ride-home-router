@@ -29,6 +29,9 @@ class GateCLI(unittest.TestCase):
             f"SHA = '{hashlib.sha256(jar.read_bytes()).hexdigest()}'"))
         self.configs = self.root / 'verification/tla'
         (self.configs / 'mutations').mkdir(parents=True)
+        (self.root / 'migrations').mkdir()
+        (self.root / 'internal/routesession').mkdir(parents=True)
+        (self.root / 'internal/routesession/store.go').write_text('original')
         (self.root / 'guard.go').write_text('guard')
         (self.root / 'guard_test.go').write_text('func TestGuard(t *testing.T) {}')
         (self.root / 'verification/code-mutations.json').write_text(json.dumps([
@@ -98,6 +101,8 @@ sys.exit(99 if mode=='exit99' else code)
         self.assertEqual(result.returncode, 0, result.stdout)
         for name, change in [('verification/tla/Tiny.tla', 'changed'), ('verification/tla/Tiny.cfg', 'INVARIANT Other'),
                              ('guard.go', 'guard changed'),
+                             ('internal/routesession/store.go', 'changed'),
+                             ('migrations/drop.sql', 'DROP INDEX events_route_session_id_idx'),
                              ('new.sql', 'UPDATE public.workflow_sessions SET revision=0'),
                              ('schema.sql', 'REFERENCES workflow_sessions ON DELETE CASCADE')]:
             path = self.root / name
@@ -124,6 +129,16 @@ sys.exit(99 if mode=='exit99' else code)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('verification invalidated:', result.stdout)
         self.assertIn('verification/tla/Tiny.tla', result.stdout)
+
+    def test_drift_only_rejects_untracked_writer_after_scan(self):
+        (self.root / 'new.sql').write_text('SELECT 1')
+        runner = self.root / 'scripts/tla_gate.py'
+        runner.write_text(runner.read_text().replace('    manifest = json.loads',
+            '    (ROOT / "new.sql").write_text("DELETE FROM events")\n    manifest = json.loads'))
+        result = self.run_gate('--drift-only')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('verification invalidated:', result.stdout)
+        self.assertIn('new.sql', result.stdout)
 
     def test_normal_and_partial(self):
         result = self.run_gate()

@@ -23,7 +23,7 @@ help:
 	@echo "  make migrate-down CONFIRM=yes Roll back one migration on the fixed local database"
 	@echo "  make migrate-create name=add_field Create paired timestamped SQL files"
 	@echo "  make check         PR: lint, modules, vet, build, unit tests and TLA+ drift"
-	@echo "  make check-release Ship: full race/browser/DB suite, vulnerability scan, eval, TLC and mutations"
+	@echo "  make check-release Before updating main: full race/browser/DB suite, vulnerability scan, eval, TLC and mutations"
 	@echo "  make tla           Model-check the TLA+ specs in verification/tla (needs Java 11+)"
 	@echo "  make postgres-up   Start the local podman Postgres (port $(POSTGRES_PORT))"
 	@echo "  make postgres-down Remove the local podman Postgres"

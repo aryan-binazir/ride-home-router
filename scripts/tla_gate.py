@@ -87,7 +87,7 @@ def covered_sources():
         if not name or not (ROOT / name).is_file():
             continue
         if (name in {"internal/handlers/events.go", "internal/importer/store.go", "internal/routing/assignment_search.go"}
-                or name.startswith("internal/routing/balanced_") or writer.search((ROOT / name).read_text())):
+                or name.startswith(("internal/routing/balanced_", "internal/routesession/", "migrations/")) or writer.search((ROOT / name).read_text())):
             paths.add(name)
     return {name: digest(ROOT / name) for name in sorted(paths)}
 
@@ -98,7 +98,10 @@ def main():
         raise ValueError("usage: tla.sh [name-filter | --drift-only | --refresh-manifest]")
     selected = sys.argv[1] if len(sys.argv) == 2 else ""
     if selected != "--refresh-manifest":
-        snapshot = Snapshot(ROOT, partial=bool(selected), extra=[*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)])
+        untracked = git(ROOT, "ls-files", "-oz", "--exclude-standard", "--", "*.go", "*.sql").split("\0")
+        extra = [*DIR.rglob("*.tla"), *DIR.rglob("*.cfg"), MANIFEST, Path(__file__)]
+        extra.extend(ROOT / name for name in untracked if name)
+        snapshot = Snapshot(ROOT, partial=bool(selected), extra=extra)
     checks = inventory()
     inputs = {"checks": checks, "specs": specs(), "sources": covered_sources()}
     if not checks or not inputs["specs"] or any(c["spec"] not in inputs["specs"] for c in checks.values()):

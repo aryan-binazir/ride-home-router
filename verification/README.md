@@ -2,7 +2,7 @@
 
 Run `make check` on every PR. It builds the binaries and runs lint, module checks, vet, unit tests and TLA+ drift checks without Java, Postgres or Chromium.
 
-Before shipping, run the full gate on a clean commit:
+Railway deploys `main` automatically. Before merging or pushing to `main`, run the full gate on a clean commit matching the deployment tree.
 
 ```sh
 TEST_DATABASE_URL=postgres://... BROWSER_TEST_BINARY=/path/to/chromium make check-release
@@ -27,7 +27,7 @@ scripts/tla.sh Route             # partial developer run, never full-gate eviden
 python3 scripts/tla_gate.py --refresh-manifest
 ```
 
-Review model fidelity, bounds, guards and properties before refreshing `checks.json`. It pins specs, configs, mutation sites, named replay files and covered code. The writer scan flags workflow table references in Go and SQL, including migrations. Check dynamic SQL and transaction boundaries manually.
+Review model fidelity, bounds, guards and properties before refreshing `checks.json`. It pins specs, configs, mutation sites, named replay files, route edits and all SQL migrations. The writer scan flags workflow table references in Go and SQL. Check dynamic SQL and transaction boundaries manually.
 
 The runner downloads TLC 1.7.4 on first use and checks SHA-256, including when `TLA2TOOLS` points to a supplied jar. `JAVA` selects Java; otherwise the runner tries PATH then mise's `java@temurin-25`. Defaults are four concurrent configs, each with two workers, 2048 MiB heap and 900 seconds. `TLA_JOBS=1` keeps serial execution; the limit is four configs and 8192 MiB total configured heap. `TLA_WORKERS`, `TLA_HEAP_MB` and `TLA_TIMEOUT_SECONDS` can lower or raise per-config limits. Each config owns separate state and Java temporary directories. A timeout or tool error fails the gate; a restricted sandbox denying TLC's local RMI socket is a tool error and requires a permitted execution context.
 

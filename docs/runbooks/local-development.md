@@ -31,4 +31,4 @@ Run `make check` for PRs. For database or browser changes, use a separate owned 
 BROWSER_TEST_BINARY=/usr/bin/chromium TEST_DATABASE_URL='postgres://…/owned_test_database?sslmode=disable' make test
 ```
 
-Use the same environment for `make check-release` before shipping. Record lifecycle and real-browser evidence in the PR.
+Use the same environment for `make check-release` before merging or pushing to `main`. Record lifecycle and real-browser evidence in the PR.

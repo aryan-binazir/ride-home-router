@@ -8,7 +8,7 @@ This repository uses local verification only. Keep GitHub Actions disabled and d
 
 Run `make check` on every PR head. Add `make eval` for planner changes, [workflow checks](.agents/skills/verify-workflow-tla/SKILL.md) for models or covered code, and `make test` for database or browser changes. Exercise container changes with `make dev`. Record results in the PR and fix failures before merging.
 
-Before shipping to production or merging gate changes, run `make check-release` on a clean commit. For both `make test` and `make check-release`, set `TEST_DATABASE_URL` to a local test Postgres database and `BROWSER_TEST_BINARY` to Chrome or Chromium.
+Railway deploys `main` automatically. Before merging or pushing to `main`, run `make check-release` on a clean commit matching the deployment tree. For both `make test` and `make check-release`, set `TEST_DATABASE_URL` to a local test Postgres database and `BROWSER_TEST_BINARY` to Chrome or Chromium.
 
 - Release: after every PR merges to `main`, run `make release` (patch by default; `make release LEVEL=minor|major` only if Ar says so or the PR has that label).
 
