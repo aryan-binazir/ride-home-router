@@ -30,8 +30,9 @@ class GateCLI(unittest.TestCase):
         self.configs = self.root / 'verification/tla'
         (self.configs / 'mutations').mkdir(parents=True)
         (self.root / 'guard.go').write_text('guard')
+        (self.root / 'guard_test.go').write_text('func TestGuard(t *testing.T) {}')
         (self.root / 'verification/code-mutations.json').write_text(json.dumps([
-            dict(name='tiny', source='guard.go', replace=[['guard', 'broken']])]))
+            dict(name='tiny', source='guard.go', package='.', test='TestGuard', replace=[['guard', 'broken']])]))
         (self.configs / 'Tiny.tla').write_text('---- MODULE Tiny ----\n====\n')
         (self.configs / 'Tiny.cfg').write_text('SPECIFICATION Spec\nINVARIANTS\n Safe\n')
         (self.configs / 'mutations/Tiny.safety.cfg').write_text('\\* expect: invariant Safe\nINVARIANT Safe\n')
@@ -97,7 +98,8 @@ sys.exit(99 if mode=='exit99' else code)
         self.assertEqual(result.returncode, 0, result.stdout)
         for name, change in [('verification/tla/Tiny.tla', 'changed'), ('verification/tla/Tiny.cfg', 'INVARIANT Other'),
                              ('guard.go', 'guard changed'),
-                             ('new.sql', 'UPDATE workflow_sessions SET revision=0')]:
+                             ('new.sql', 'UPDATE public.workflow_sessions SET revision=0'),
+                             ('schema.sql', 'REFERENCES workflow_sessions ON DELETE CASCADE')]:
             path = self.root / name
             original = path.read_text() if path.exists() else None
             path.write_text(change)
@@ -108,6 +110,8 @@ sys.exit(99 if mode=='exit99' else code)
                 path.unlink()
             else:
                 path.write_text(original)
+        (self.root / 'guard_test.go').write_text('func TestOther(t *testing.T) {}')
+        self.assertIn('expected one replay for TestGuard', self.run_gate('--drift-only').stdout)
         (self.root / 'guard.go').write_text('gone')
         self.assertIn('mutation site changed', self.run_gate('--drift-only').stdout)
         self.assertFalse((self.root / 'spawned').exists())

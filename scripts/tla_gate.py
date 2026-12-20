@@ -75,10 +75,19 @@ def covered_sources():
     for case in load_cases(ROOT / inventory):
         paths.add(case["source"])
         mutate(case, (ROOT / case["source"]).read_text())
-    writer = re.compile(r"\b(?:(?:insert\s+into|update|delete\s+from)\s+(?:import_jobs|import_rows|workflow_sessions|events)|purge_expired_map_data)\b", re.I)
+        test = case["test"].split("/")[0]
+        matches = [p for p in (ROOT / case["package"]).glob("*_test.go")
+                   if re.search(rf"(?m)^func\s+{re.escape(test)}\s*\(", p.read_text())]
+        if len(matches) != 1:
+            raise ValueError(f"{case['name']}: expected one replay for {test}")
+        paths.add(str(matches[0].relative_to(ROOT)))
+    writer = re.compile(r'\b(?:import_jobs|import_rows|workflow_sessions|route_session_id|purge_expired_map_data|'
+                        r'(?:insert\s+into|update|delete\s+from)\s+(?:"?\w+"?\s*\.\s*)?"?events)\b', re.I)
     for name in git(ROOT, "ls-files", "-coz", "--exclude-standard", "--", "*.go", "*.sql", ":!*_test.go").split("\0"):
-        if name and (name in {"internal/handlers/events.go", "internal/importer/store.go", "internal/routing/assignment_search.go"}
-                     or name.startswith("internal/routing/balanced_") or writer.search((ROOT / name).read_text())):
+        if not name or not (ROOT / name).is_file():
+            continue
+        if (name in {"internal/handlers/events.go", "internal/importer/store.go", "internal/routing/assignment_search.go"}
+                or name.startswith("internal/routing/balanced_") or writer.search((ROOT / name).read_text())):
             paths.add(name)
     return {name: digest(ROOT / name) for name in sorted(paths)}
 

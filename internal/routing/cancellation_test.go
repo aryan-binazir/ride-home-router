@@ -112,11 +112,19 @@ func TestCalculationJoinsSearchBeforeSourceFailureReturns(t *testing.T) {
 	}
 }
 
+func cancellationFixture() (routing.RoutingRequest, warmDistances) {
+	// Atomic coverage slows the search enough to observe workers on the smaller roster.
+	if testing.CoverMode() != "" {
+		return performanceFixture(12, 3, false)
+	}
+	return performanceFixture(40, 8, false)
+}
+
 func TestParallelCalculationJoinsWorkersOnParentCancellation(t *testing.T) {
 	discardRoutingLogs(t)
 	previous := runtime.GOMAXPROCS(4)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
-	req, source := performanceFixture(40, 8, false)
+	req, source := cancellationFixture()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
@@ -163,7 +171,7 @@ func TestConcurrentCalculationsBoundWorkersAndJoinOnCancellation(t *testing.T) {
 	previous := runtime.GOMAXPROCS(4)
 	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	for range 5 {
-		req, source := performanceFixture(40, 8, false)
+		req, source := cancellationFixture()
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 4)
 		for range 4 {
